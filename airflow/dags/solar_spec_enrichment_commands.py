@@ -1,4 +1,4 @@
-"""Offline-testable command construction for the manual enrichment DAG."""
+"""Offline-testable command construction for bounded enrichment runs."""
 from __future__ import annotations
 
 import os
@@ -11,6 +11,32 @@ BATCH = f"{ROOT}/scripts/panel_spec_batch.py"
 CHECK = f"{ROOT}/scripts/check_panel_spec_models.py"
 DEFAULTS = {"mode": "plan", "limit": 5, "confirm_source_access": False,
             "confirm_no_parallel_scrape": False}
+
+
+# Explicit local operator opt-in; missing or mistyped values never enable HTTP.
+AUTO_ENV = "SOLAR_SPEC_AUTO_ENABLED"
+DAILY_CRON = "0 3 * * *"
+
+
+def automatic_schedule(environ=None):
+    env = os.environ if environ is None else environ
+    return DAILY_CRON if env.get(AUTO_ENV) == "true" else None
+
+
+def effective_config(run_type, conf=None, *, environ=None):
+    """Manual runs keep their existing contract; scheduled runs use a fixed policy."""
+    kind = getattr(run_type, "value", run_type)
+    if kind == "manual":
+        return validate_config(conf)
+    if kind == "scheduled":
+        # Check again in each task: an already queued run cannot enable writes
+        # if the worker no longer has the explicit operator opt-in.
+        if automatic_schedule(environ) is None:
+            return validate_config()
+        return validate_config({"mode": "write", "limit": 5,
+                                "confirm_source_access": True,
+                                "confirm_no_parallel_scrape": True})
+    raise ValueError("Unsupported enrichment run type")
 
 
 def validate_config(conf: Mapping | None = None) -> dict:

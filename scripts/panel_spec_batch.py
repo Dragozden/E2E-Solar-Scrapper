@@ -400,7 +400,17 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "plan" or not selected:
             return 0
         print("MANUAL RUN: respect retailer robots/terms, do not run concurrently with other detail scrapers")
-        with exclusive_batch():
+        from scraper.source_access import source_access
+        with source_access():
+            # Replan after acquiring the common guard: the initial plan is only
+            # an advisory preview and another process may have saved data.
+            selected, _ = choose_batch(
+                load_candidates(), limit=args.limit,
+                include_incomplete=args.retry_incomplete,
+                cooldown_days=args.cooldown_days)
+            print(f"LOCKED_PLAN: selected={len(selected)}", flush=True)
+            if not selected:
+                return 0
             from playwright.sync_api import sync_playwright
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
@@ -412,6 +422,10 @@ def main(argv: list[str] | None = None) -> int:
                     browser.close()
         return 1 if report["stopped"] else 0
     except Exception as exc:
+        from scraper.source_access import SourceBusy
+        if isinstance(exc, SourceBusy):
+            print("SOLAR_SOURCE_BUSY: skipping this run without HTTP requests", file=sys.stderr)
+            return 1
         # Never echo DB DSNs, query strings, or other potential credentials.
         print(f"BATCH ERROR: {type(exc).__name__}. "
               "Check PostgreSQL connectivity and apply "

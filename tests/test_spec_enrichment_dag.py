@@ -58,13 +58,52 @@ def test_subprocess_failure_propagates(monkeypatch):
         C.run_command(C.plan_command(), timeout=120)
 
 
-def test_dag_manual_no_retries():
+def test_dag_opt_in_no_retries():
     tree = ast.parse((DAGS / "solar_spec_enrichment.py").read_text(encoding="utf-8"))
     definition = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "solar_spec_enrichment")
     options = {k.arg: k.value for k in definition.decorator_list[0].keywords}
-    assert ast.literal_eval(options["schedule"]) is None
+    assert ast.unparse(options["schedule"]) == "automatic_schedule()"
     assert ast.literal_eval(options["catchup"]) is False
     assert ast.literal_eval(options["max_active_runs"]) == 1
     assert ast.literal_eval(options["is_paused_upon_creation"]) is True
     assert ast.literal_eval(options["default_args"]) == {"retries": 0}
     assert "plan_batch() >> enrich_batch() >> validate_coverage()" in ast.unparse(definition)
+    enrich = next(n for n in definition.body if isinstance(n, ast.FunctionDef) and n.name == "enrich_batch")
+    assert ast.literal_eval(next(k.value for k in enrich.decorator_list[0].keywords if k.arg == "pool")) == "solar_source_access"
+
+
+@pytest.mark.parametrize("value", [None, "false", "TRUE", "1", "", " true"])
+def test_schedule_defaults_off(value):
+    env = {} if value is None else {C.AUTO_ENV: value}
+    assert C.automatic_schedule(env) is None
+    assert C.batch_command(C.effective_config("scheduled", {**LIVE, "mode": "write"}, environ=env)) is None
+
+
+def test_enabled_schedule_fixed_policy():
+    from enum import Enum
+    class RunType(str, Enum):
+        SCHEDULED = "scheduled"
+    env = {C.AUTO_ENV: "true"}
+    assert C.automatic_schedule(env) == "0 3 * * *"
+    cfg = C.effective_config(RunType.SCHEDULED, {"limit": 10}, environ=env)
+    assert cfg == {**LIVE, "mode": "write", "limit": 5}
+    assert C.batch_command(cfg) == [C.PYTHON, "-u", C.BATCH, "run", "--limit", "5", "--delay-seconds", "10", "--write"]
+
+
+def test_manual_stays_plan_when_auto_enabled():
+    assert C.batch_command(C.effective_config("manual", {}, environ={C.AUTO_ENV: "true"})) is None
+
+
+def test_manual_requires_explicit_confirmations_when_auto_enabled():
+    with pytest.raises(ValueError):
+        C.effective_config("manual", {"mode": "write"}, environ={C.AUTO_ENV: "true"})
+
+
+def test_manual_write_still_supported_when_auto_disabled():
+    assert C.batch_command(C.effective_config("manual", {**LIVE, "mode": "write", "limit": 2}, environ={}))[-1] == "--write"
+
+
+@pytest.mark.parametrize("run_type", ["backfill", "asset_triggered", None])
+def test_unknown_run_type_fails_closed(run_type):
+    with pytest.raises(ValueError):
+        C.effective_config(run_type, {**LIVE, "mode": "write"}, environ={C.AUTO_ENV: "true"})

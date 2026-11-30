@@ -227,26 +227,29 @@ def main() -> int:
         parser.error('--limit must be within 1..5')
     if not 3 <= args.delay_seconds <= 120:
         parser.error('--delay-seconds must be within 3..120')
-    if args.html:
-        if not args.url:
-            parser.error('--url is required with --html')
+    from contextlib import nullcontext
+    from scraper.source_access import source_access
+    with nullcontext() if args.html else source_access():
+        if args.html:
+            if not args.url:
+                parser.error('--url is required with --html')
+            if args.write:
+                parser.error('Offline mode is strictly read-only')
+            samples = [parse_panel_details(args.html.read_text(encoding='utf-8'), args.url)]
+        else:
+            if args.url:
+                parser.error('--url only applies to offline --html')
+            print('LIVE PILOT: limit <=5; review site rules first; stop on 429/HTTP error')
+            samples = live_samples(args.limit, args.delay_seconds, explicit_url=args.live_url,
+                                   strict=args.write)
+        for sample in samples:
+            print(json.dumps(sample.as_dict(), ensure_ascii=False, indent=2))
         if args.write:
-            parser.error('Offline mode is strictly read-only')
-        samples = [parse_panel_details(args.html.read_text(encoding='utf-8'), args.url)]
-    else:
-        if args.url:
-            parser.error('--url only applies to offline --html')
-        print('LIVE PILOT: limit <=5; review site rules first; stop on 429/HTTP error')
-        samples = live_samples(args.limit, args.delay_seconds, explicit_url=args.live_url,
-                               strict=args.write)
-    for sample in samples:
-        print(json.dumps(sample.as_dict(), ensure_ascii=False, indent=2))
-    if args.write:
-        if any(not s.attributes_raw for s in samples):
-            raise RuntimeError('Empty technical description; refusing DB write')
-        print(f'INSERTED {persist_samples(samples)} new spec snapshots; duplicates skipped')
-    else:
-        print('PREVIEW ONLY — no database writes (use --write after review)')
+            if any(not s.attributes_raw for s in samples):
+                raise RuntimeError('Empty technical description; refusing DB write')
+            print(f'INSERTED {persist_samples(samples)} new spec snapshots; duplicates skipped')
+        else:
+            print('PREVIEW ONLY — no database writes (use --write after review)')
     return 0
 
 

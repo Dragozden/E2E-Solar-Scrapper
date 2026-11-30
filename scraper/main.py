@@ -9,6 +9,13 @@ from scraper.load import (
 
 
 def main():
+    from scraper.source_access import source_access
+
+    with source_access():
+        _run()
+
+
+def _run():
     scrape_run_id = uuid4()
 
     print(f"Rozpoczynam scrape run: {scrape_run_id}")

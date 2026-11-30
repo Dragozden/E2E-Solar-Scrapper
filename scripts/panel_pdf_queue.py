@@ -171,18 +171,25 @@ def main(argv=None):
         root = a.directory.resolve()
         if root == ROOT or ROOT in root.parents:
             raise ValueError('Evidence directory must be outside the Git repository')
-        items = make_plan(load_rows(), root, overrides)
-        ready = [i for i in items if i['state'] == 'READY']
-        print(json.dumps({'items': items, 'ready': len(ready),
-                          'selected': [i['source_url'] for i in ready[:a.limit]],
-                          'database_write': False}, ensure_ascii=False, indent=2, default=str))
-        if a.command == 'run':
-            import pdfplumber  # fail before network if missing
-            results = run_queue(items, root, a.limit, a.delay_seconds)
-            print('RESULTS: ' + json.dumps(results, ensure_ascii=False, indent=2))
-            return int(any(r['status']=='DOWNLOAD_STOPPED' for r in results))
+        from contextlib import nullcontext
+        from scraper.source_access import source_access
+        with source_access() if a.command == 'run' else nullcontext():
+            items = make_plan(load_rows(), root, overrides)
+            ready = [i for i in items if i['state'] == 'READY']
+            print(json.dumps({'items': items, 'ready': len(ready),
+                              'selected': [i['source_url'] for i in ready[:a.limit]],
+                              'database_write': False}, ensure_ascii=False, indent=2, default=str))
+            if a.command == 'run':
+                import pdfplumber  # fail before network if missing
+                results = run_queue(items, root, a.limit, a.delay_seconds)
+                print('RESULTS: ' + json.dumps(results, ensure_ascii=False, indent=2))
+                return int(any(r['status']=='DOWNLOAD_STOPPED' for r in results))
         return 0
     except Exception as exc:
+        from scraper.source_access import SourceBusy
+        if isinstance(exc, SourceBusy):
+            print('SOLAR_SOURCE_BUSY: no PDF requests made', file=sys.stderr)
+            return 1
         print(f'QUEUE ERROR: {type(exc).__name__}; check DB, directory, robots and configuration', file=sys.stderr)
         return 1
 

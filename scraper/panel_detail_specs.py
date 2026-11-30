@@ -15,7 +15,11 @@ from urllib.parse import urljoin, urlsplit
 
 from bs4 import BeautifulSoup, Tag
 
-PARSER_VERSION = "panel-details-v1.2"
+from scraper.panel_raw_recovery import FIELDS as RECOVERY_FIELDS, recover
+
+_EXTENDED_FIELDS = frozenset(RECOVERY_FIELDS[:5])
+
+PARSER_VERSION = "panel-details-v1.3"
 SITE = "sklepsoltech.pl"
 DETAIL_PATH = re.compile(r"^/pl/p/[^?#]+/\d+/?$")
 _NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)?")
@@ -225,7 +229,7 @@ def _grouped_temp_coefficients(value: str) -> dict[str, float]:
     mapping = {"pmax": "temp_coeff_pmax_pct_c", "voc": "temp_coeff_voc_pct_c",
                "isc": "temp_coeff_isc_pct_c"}
     result: dict[str, float] = {}
-    for m in _GROUPED_TEMP.finditer(value):
+    for m in _GROUPED_TEMP.finditer(value.replace("−", "-")):
         field = mapping[m.group(1).lower()]
         v = float(m.group(2).replace(",", "."))
         if field in result and result[field] != v:
@@ -277,6 +281,10 @@ def _normalize(rows: list[dict[str, str]]) -> tuple[dict, list[str]]:
         field = _field_for(label)
         if field is None:
             continue
+        # These fields use the shared strict evidence policy below, not a
+        # first-number heuristic. Grouped temperature rows are handled above.
+        if field in _EXTENDED_FIELDS:
+            continue
         if field == "combined_warranty":
             parts = _warranty_parts(value)
             if not parts:
@@ -313,6 +321,33 @@ def _normalize(rows: list[dict[str, str]]) -> tuple[dict, list[str]]:
         if field.endswith("warranty_years") or field == "cell_count":
             number = int(number)
         _put_value(result, issues, field, number)
+
+    # Reuse the exact evidence policy used by offline recovery. Exclude grouped
+    # rows because they have already been parsed by their dedicated routine.
+    explicit_rows = [r for r in rows if _key(r["label"]) not in
+                     {"wspolczynniki temperaturowe", "temperature coefficients"}]
+    candidates = recover(explicit_rows, _EXTENDED_FIELDS, isc_a=result.get("isc_a"))
+    for field, candidate in candidates.items():
+        status = candidate["status"]
+        if status == "DIRECT_CANDIDATE":
+            _put_value(result, issues, field, float(candidate["value"]))
+        elif status == "REVIEW_REQUIRED":
+            result.pop(field, None)
+            issues.append("ambiguous_" + field)
+    # Explicit but unsupported legacy labels must not silently produce a number.
+    for entry in explicit_rows:
+        field = _field_for(entry["label"])
+        if field in _EXTENDED_FIELDS and recover([entry], [field])[field]["status"] == "NO_EVIDENCE":
+            result.pop(field, None)
+            issues.append("ambiguous_" + field)
+    # Keep grouped values subject to the same numeric bounds as direct evidence.
+    for field, low, high in (("temp_coeff_pmax_pct_c", -1, 0),
+                              ("temp_coeff_voc_pct_c", -1, 0),
+                              ("temp_coeff_isc_pct_c", 0, .2)):
+        if field in result and (not low <= result[field] <= high or
+                                (field != "temp_coeff_isc_pct_c" and result[field] == 0)):
+            result.pop(field)
+            issues.append("out_of_range_" + field)
 
     ranges = {"rated_power_w": (100, 900), "efficiency_pct": (10, 30),
               "voc_v": (10, 110), "vmp_v": (10, 100), "isc_a": (1, 40),
@@ -393,4 +428,4 @@ def parse_panel_details(html: str, source_url: str) -> PanelSpecSample:
     if not normalized:
         issues.append("no_normalized_values")
     return PanelSpecSample(source_url, page_title, rows, normalized, datasheets,
-                           sorted(set(issues)), checksum)
+                           sorted(set(issues)), checksum, parser_version=PARSER_VERSION)

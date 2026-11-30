@@ -52,9 +52,9 @@ WITH inputs AS (
                     CASE
                         WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_)(rated_power_w|efficiency_pct|voc_v|vmp_v|isc_a|imp_a)$'
                           OR code IN ('voc_not_above_vmp','isc_below_imp','pmax_vs_vmp_imp_mismatch') THEN 'stc'
-                        WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_)(temp_coeff_pmax_pct_c|temp_coeff_voc_pct_c|temp_coeff_isc_pct_c|nmot_c|noct_c)$'
+                        WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_|ambiguous_)(temp_coeff_pmax_pct_c|temp_coeff_voc_pct_c|temp_coeff_isc_pct_c|nmot_c|noct_c)$'
                           OR code = 'grouped_temperature_coefficients_needs_review' THEN 'temperature'
-                        WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_)(max_system_voltage_v|max_series_fuse_a)$' THEN 'limits'
+                        WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_|ambiguous_)(max_system_voltage_v|max_series_fuse_a)$' THEN 'limits'
                         WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_)(area_m2|mass_kg|dimensions_mm|power_density_w_m2|cell_count)$' THEN 'mechanical'
                         WHEN code = 'efficiency_vs_area_power_mismatch' THEN 'cross'
                         WHEN code ~ '^(conflicting_|out_of_range_|range_not_exact_|upper_bound_not_exact_)(bifaciality_pct|product_warranty_years|performance_warranty_years)$'

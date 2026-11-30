@@ -42,6 +42,8 @@ WITH base AS (
     ('pdf_without_html','{"spec_id":null,"parse_issues":null,"temp_coeff_voc_pct_c":null,"temp_coeff_pmax_pct_c":null,"temp_coeff_isc_pct_c":null,"max_series_fuse_a":null,"max_system_voltage_v":null,"area_m2":null,"mass_kg":null,"bifaciality_pct":null,"product_warranty_years":null,"performance_warranty_years":null}',true,'PASS','INCOMPLETE','INCOMPLETE','INCOMPLETE','INCOMPLETE',0,false),
     ('missing_model','{"model":null}',false,'PASS','PASS','PASS','PASS','PASS',0,false),
     ('ambiguous_temp','{"parse_issues":["grouped_temperature_coefficients_needs_review"]}',true,'PASS','REVIEW','PASS','PASS','PASS',0,false),
+    ('ambiguous_fuse_v13','{"parse_issues":["ambiguous_max_series_fuse_a"],"max_series_fuse_a":null}',false,'PASS','PASS','REVIEW','PASS','PASS',0,false),
+    ('ambiguous_voc_coefficient_v13','{"parse_issues":["ambiguous_temp_coeff_voc_pct_c"],"temp_coeff_voc_pct_c":null}',true,'PASS','REVIEW','PASS','PASS','PASS',0,false),
     ('ambiguous_area','{"parse_issues":["range_not_exact_mass_kg"]}',false,'PASS','PASS','PASS','REVIEW','PASS',0,true),
     ('pdf_unknown_not_resolved','{"parse_issues":["conflicting_future_field"]}',true,'REVIEW','REVIEW','REVIEW','REVIEW','REVIEW',0,false),
     ('mono_unspecified','{"bifaciality_pct":null}',false,'PASS','PASS','PASS','PASS','INCOMPLETE',0,true)

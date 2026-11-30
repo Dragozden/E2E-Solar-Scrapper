@@ -59,13 +59,14 @@ def test_505_range_and_upper_bound_not_falsely_exact():
     assert values["temp_coeff_voc_pct_c"] == -0.24
     assert values["temp_coeff_isc_pct_c"] == 0.046
     assert values["max_system_voltage_v"] == 1500
+    assert values["max_series_fuse_a"] == 30
     assert values["performance_warranty_years"] == 30
     assert sample_quality(values, issues)["status"] == "INCOMPLETE"
 
 
 def test_505_raw_range_stays_preserved():
     sample = parse_panel_details(rows_html(ROWS_505), URL_505)
-    assert sample.parser_version == "panel-details-v1.2"
+    assert sample.parser_version == "panel-details-v1.3"
     assert sample.attributes_raw[1]["value"].startswith("od 22,3% do 23,2%")
     assert sample_quality(sample.values, sample.parse_issues)["missing_core_fields"] == [
         "imp_a", "isc_a", "rated_power_w", "vmp_v", "voc_v",

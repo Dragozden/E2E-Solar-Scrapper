@@ -1,0 +1,11 @@
+# Step 11.7b.4b — linked extended PDF approval pilot
+
+Run only after 11.7b.4a and its optional-import fix. Pause enrichment and other writers, verify a current full backup, then run `scripts/migrate_panel_pdf_extended.py` before `dbt build`.
+
+This pilot requires a current HTML snapshot and a current approved STC document (with the same SHA256 and page). It re-extracts the PDF bytes locally with the existing parser and effective STC Isc. All five candidates must be unambiguous and every existing value must agree; only missing values are inserted. The operator must independently verify model/variant, page, units and values before supplying `--confirm-visual --approve`. A matching hash does not resolve a model alias. No network access. No update/delete of source snapshots or original STC approvals.
+
+One row per (STC approval, parent HTML snapshot), typed numeric fields, JSON evidence, source hash, method and timestamp. The Gold view fills nulls only for matching current anchors and exposes the extended approval ID and evidence. A newer HTML snapshot or STC approval invalidates this overlay until re-reviewed. Original parser warnings remain; this pilot does not resolve conflicting or ambiguous fields or a missing model. No automatic transfer between product variants. No PDF approvals without STC anchor in this phase.
+
+Preview uses a read-only transaction. Approved write uses the shared PostgreSQL advisory lock and a transaction, and re-reads Gold before commit; a failed check rolls back. Repeating an identical approval when fields are already filled returns NO_CHANGES. The migration is additive. Do not remove the table to roll back application logic: revert the new model and rebuild before considering removal; retain audit evidence. Backup verification of this new table's restored contents is a separate task.
+
+The database table and source are automatically picked up on fresh initialization by the existing numbered SQL init loader. No Docker rebuild is required. Existing Gold columns are kept in order with provenance appended. New table not granted to dashboard reader; dashboard unchanged. Test actual PostgreSQL/view replacement and run full pytest/dbt after installing.

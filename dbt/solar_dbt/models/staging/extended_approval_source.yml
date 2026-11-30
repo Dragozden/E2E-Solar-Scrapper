@@ -1,0 +1,6 @@
+version: 2
+sources:
+  - name: solar_extended
+    schema: bronze
+    tables:
+      - name: panel_pdf_extended_approvals

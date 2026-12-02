@@ -134,3 +134,26 @@ def test_rate_does_not_override_denial_or_stricter_delay():
     robot, delay = robots_policy(b'User-agent: *\nRequest-rate: 1/1s\nCrawl-delay: 25\nUser-agent: *\nDisallow: /inwertery-sieciowe/2$', 10)
     assert delay == 25
     assert robot.can_fetch(AGENT, URL) and not robot.can_fetch(AGENT, NEXT)
+
+
+def test_product_scope_requires_explicit_opt_in():
+    from scraper.inverter_robots import parse_catalog_robots
+    robot, _ = parse_catalog_robots(b"User-agent: *\nDisallow: /pl/p/Private/\n", "SolarCatalogPreview/1.0", 10)
+    public = "https://sklepsoltech.pl/pl/p/Public/123"
+    with pytest.raises(ValueError):
+        robot.decision(public)
+    assert robot.decision(public, detail=True)[0]
+    assert not robot.decision("https://sklepsoltech.pl/pl/p/Private/123", detail=True)[0]
+
+
+@pytest.mark.parametrize("url", [
+    "https://other.example/pl/p/Test/123",
+    "https://sklepsoltech.pl/pl/p/Test/123?currency=EUR",
+    "http://sklepsoltech.pl/pl/p/Test/123",
+    "https://sklepsoltech.pl/login",
+])
+def test_product_scope_rejects_noncanonical_urls(url):
+    from scraper.inverter_robots import parse_catalog_robots
+    robot, _ = parse_catalog_robots(b"User-agent: *\nAllow: /\n", "SolarCatalogPreview/1.0", 10)
+    with pytest.raises(ValueError):
+        robot.decision(url, detail=True)

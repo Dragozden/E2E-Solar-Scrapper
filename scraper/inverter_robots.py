@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import re
 from urllib.parse import urlsplit
 
-from scraper.inverter_catalog import CATEGORIES, page_url
+from scraper.inverter_catalog import CATEGORIES, page_url, product_url
 
 _UNRESERVED = frozenset('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~')
 _TOKEN = re.compile(r'[A-Za-z0-9_-]+\Z')
@@ -67,9 +67,12 @@ class CatalogRobots:
     agent: str
     rules: tuple[tuple[str, bool], ...]
 
-    def decision(self, url: str) -> tuple[bool, list[str]]:
+    def decision(self, url: str, *, detail: bool = False) -> tuple[bool, list[str]]:
         # Only the URL family this client actually requests is supported.
-        if not any(url == page_url(c, n) for c in CATEGORIES for n in range(1, 51)):
+        supported = product_url(url) == url if detail else any(
+            url == page_url(c, n) for c in CATEGORIES for n in range(1, 51)
+        )
+        if not supported:
             raise ValueError('Unsupported robots target URL')
         path = _normalize(urlsplit(url).path)
         matching = [(p, allow) for p, allow in self.rules if _matches(p, path)]

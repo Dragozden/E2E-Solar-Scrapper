@@ -6,12 +6,12 @@ The current workstation runs the application. A home server is the intended dest
 
 Run Compose from docker/. Published ports bind to 127.0.0.1. The dashboard is at http://127.0.0.1:8501. Its pages include panel analytics, inverter offers, a PV pair designer and a cash-flow calculator.
 
-The inverter technical catalog has ten pilot variants. Complete string qualification still requires variant-specific hot Vmp evidence and all applicable manufacturer limits. Annual simulations use explicit weather and equipment assumptions.
+The inverter technical catalog has eleven pilot variants. Complete string qualification still requires variant-specific hot Vmp evidence and all applicable manufacturer limits. Annual simulations use explicit weather and equipment assumptions.
 
 ## Prepare a migration
 
 1. Preserve the Git revision, uv.lock and Docker build files. Rebuild images for the new host architecture.
-2. Create a fresh PostgreSQL backup and run scripts/postgres_backup.py verify BACKUP --include-inverters. Store the archive, checksum manifest and restore report on protected storage.
+2. Create a fresh PostgreSQL backup and run scripts/postgres_backup.py verify BACKUP --include-inverter-specs. Store the archive, checksum manifest and restore report on protected storage.
 3. Transfer root .env, docker/.env and dashboard/.env over a protected channel. Keep secret values outside Git.
 4. Inventory Docker volumes with docker compose config --volumes. PostgreSQL data, Airflow state/logs and pgAdmin configuration have separate lifecycles. The PostgreSQL dump covers database content. Airflow SQLite, logs and other service state require a separate transfer while their writers are stopped.
 5. On the new host, restore into a separate fresh PostgreSQL destination and compare Bronze counts, inverter lineage, Gold catalogs and historical observations against the verified report.

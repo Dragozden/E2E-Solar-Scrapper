@@ -139,7 +139,7 @@ def restore_run_args(name: str, volume: str, password: str) -> list[str]:
     ]
 
 
-def restore_query_args(name: str, *, include_inverters: bool = False) -> list[str]:
+def restore_query_args(name: str, *, include_inverters: bool = False, include_inverter_specs: bool = False) -> list[str]:
     counts_sql = """
     SELECT json_build_object(
         'scrape_runs', (SELECT COUNT(*) FROM bronze.scrape_runs),
@@ -150,13 +150,15 @@ def restore_query_args(name: str, *, include_inverters: bool = False) -> list[st
         'gold_daily', (SELECT COUNT(*) FROM gold.daily_market_prices)
     )::text;
     """
-    if include_inverters:
+    if include_inverters or include_inverter_specs:
         counts_sql = counts_sql.replace("'scrape_runs',", "'inverter_runs', (SELECT COUNT(*) FROM bronze.inverter_scrape_runs), 'inverter_observations', (SELECT COUNT(*) FROM bronze.inverter_scrape_raw), 'inverter_lineage', (SELECT COUNT(*) FROM bronze.inverter_subset_lineage), 'inverter_catalog', (SELECT COUNT(*) FROM gold.inverter_technical_catalog), 'pair_screen', (SELECT COUNT(*) FROM gold.pv_single_string_current_screen), 'scrape_runs',")
+    if include_inverter_specs:
+        counts_sql = counts_sql.replace("'scrape_runs',", "'inverter_spec_snapshots', (SELECT COUNT(*) FROM bronze.inverter_spec_snapshots), 'inverter_spec_comparison', (SELECT COUNT(*) FROM gold.inverter_spec_comparison), 'inverter_spec_coverage', (SELECT COUNT(*) FROM gold.inverter_spec_coverage), 'inverter_spec_parameter_groups', (SELECT COUNT(*) FROM gold.inverter_spec_parameter_groups), 'scrape_runs',")
     return ["exec", name, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
             "--username=postgres", f"--dbname={RESTORE_DB}", "-c", counts_sql]
 
 
-def verify_backup(dump: Path, *, wait_seconds: int = 90, include_inverters: bool = False) -> dict:
+def verify_backup(dump: Path, *, wait_seconds: int = 90, include_inverters: bool = False, include_inverter_specs: bool = False) -> dict:
     """Restore dump to a newly generated, isolated PostgreSQL 17 volume.
 
     Never issues SQL or restore commands against solar-postgres.
@@ -185,13 +187,23 @@ def verify_backup(dump: Path, *, wait_seconds: int = 90, include_inverters: bool
         docker("exec", name, "pg_restore", "--username=postgres", f"--dbname={RESTORE_DB}",
                "--no-owner", "--no-acl", "--single-transaction", "--exit-on-error",
                "/tmp/restore.dump")
-        result = docker(*restore_query_args(name, include_inverters=True)) if include_inverters else docker(*restore_query_args(name))
+        result = docker(*restore_query_args(
+            name, include_inverters=include_inverters,
+            include_inverter_specs=include_inverter_specs,
+        ))
         counts = json.loads(result.stdout.strip())
         for key in ("scrape_runs", "raw_panels", "silver_panels", "gold_ranking", "gold_history", "gold_daily"):
             if key not in counts or not isinstance(counts[key], int):
                 raise BackupError(f"Brak tabeli/widoku lub bledny wynik: {key}")
         if counts["scrape_runs"] <= 0 or counts["raw_panels"] <= 0 or counts["gold_ranking"] <= 0:
             raise BackupError("Baza odtworzona, ale brakuje oczekiwanych danych biznesowych.")
+        if include_inverter_specs:
+            if counts.get("inverter_spec_snapshots", 0) <= 0:
+                raise BackupError("Brak zapisanych zrodel parametrow falownikow.")
+            if counts.get("inverter_spec_coverage") != counts.get("inverter_catalog"):
+                raise BackupError("Niezgodna liczba ofert i pokrycia parametrow falownikow.")
+            if counts.get("inverter_spec_parameter_groups") != 5 * counts["inverter_catalog"]:
+                raise BackupError("Niekompletne grupy parametrow falownikow.")
         report = {
             "verified_utc": datetime.now(timezone.utc).isoformat(),
             "result": "PASS", "backup_file": dump.name,
@@ -228,13 +240,14 @@ def main() -> None:
     verify.add_argument("backup", nargs="?", type=Path)
     verify.add_argument("--directory", type=Path, default=DEFAULT_BACKUP_DIR)
     verify.add_argument("--include-inverters", action="store_true", help="Require inverter tables and views in restored backup")
+    verify.add_argument("--include-inverter-specs", action="store_true", help="Require technical source snapshots and derived coverage; includes inverter checks")
     args = parser.parse_args()
     try:
         if args.command == "create":
             create_backup(args.directory, args.container)
         else:
             dump = args.backup or latest_backup(args.directory)
-            verify_backup(dump.resolve(), include_inverters=args.include_inverters)
+            verify_backup(dump.resolve(), include_inverters=args.include_inverters, include_inverter_specs=args.include_inverter_specs)
     except (BackupError, OSError, ValueError, json.JSONDecodeError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
 

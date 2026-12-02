@@ -9,7 +9,7 @@ import psycopg
 from psycopg import sql
 from scripts.grant_panel_comparison_reader import credentials, READER_ROLE
 
-VIEWS = ("panel_technical_comparison", "inverter_technical_catalog", "pv_single_string_current_screen")
+VIEWS = ("panel_technical_comparison", "inverter_technical_catalog", "pv_single_string_current_screen", "inverter_spec_coverage")
 
 
 def main():

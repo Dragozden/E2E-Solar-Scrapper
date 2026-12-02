@@ -12,6 +12,9 @@ cross join lateral (values
     ('rated_ac_w', g.rated_ac_w, s.extracted_values->>'rated_ac_w'),
     ('recommended_max_pv_wp', g.recommended_max_pv_wp, s.extracted_values->>'recommended_max_pv_wp'),
     ('max_pv_voltage_v', g.max_pv_voltage_v, s.extracted_values->>'max_pv_voltage_v'),
-    ('max_input_per_mppt_a', g.single_string_max_a, s.extracted_values->>'max_input_per_mppt_a'),
+    ('max_input_per_mppt_a', g.single_string_max_a, coalesce(s.extracted_values->>'max_input_per_mppt_a', s.extracted_values->'max_input_by_string_count_a'->>'1')),
+    ('max_input_two_strings_a', g.two_string_max_a, s.extracted_values->'max_input_by_string_count_a'->>'2'),
+    ('full_load_min_v', g.full_load_min_v, s.extracted_values->'full_load_mppt_range_v'->>0),
+    ('full_load_max_v', g.full_load_max_v, s.extracted_values->'full_load_mppt_range_v'->>1),
     ('max_isc_per_mppt_a', g.max_isc_per_mppt_a, s.extracted_values->>'max_isc_per_mppt_a')
 ) f(field, pilot_value, detail_text)

@@ -6,6 +6,8 @@ with candidates as (
            case when module_count > 0 and module_count = trunc(module_count)
                      and min_modules >= 1 and min_modules = trunc(min_modules)
                      and max_modules >= min_modules and max_modules = trunc(max_modules)
+                     and ({{ max_length_expression }}) > 0
+                     and ({{ max_length_expression }}) = trunc({{ max_length_expression }})
                 then ceil(module_count::numeric / nullif(({{ max_length_expression }}), 0)) end as needed_trackers
     from {{ inputs }} s
 ), assessed as (

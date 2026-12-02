@@ -23,3 +23,13 @@ def test_voltage_range(text,expected):
     ]):
         result = parse_inverter_scalars("",URL)
     assert result["values"].get("pv_operating_range_v") == expected
+
+
+def test_conditional_current_keeps_string_counts():
+    with patch("scraper.inverter_detail_specs.raw_attribute_rows", return_value=[
+        {"label":"Maks. prąd wejściowy PV na MPPT",
+         "value":"30 A przy dwóch stringach / 20 A przy jednym stringu"}
+    ]):
+        result = parse_inverter_scalars("",URL)
+    assert result["values"]["max_input_by_string_count_a"] == {"1":"20", "2":"30"}
+    assert "max_input_per_mppt_a" not in result["values"]

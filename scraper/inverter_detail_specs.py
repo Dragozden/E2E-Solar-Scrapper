@@ -67,5 +67,20 @@ def parse_inverter_scalars(html, source_url):
             issues.append(field + ":conflict")
         else:
             values[field] = parsed[0]
+
+    field = "max_input_by_string_count_a"
+    matches = [row for row in rows if row["label"] == "Maks. prąd wejściowy PV na MPPT"]
+    conditional = []
+    for row in matches:
+        match = re.fullmatch(r"([0-9]+) A przy dwóch stringach / ([0-9]+) A przy jednym stringu", row["value"].strip())
+        if match and 0 < int(match[2]) <= int(match[1]):
+            conditional.append({"1": match[2], "2": match[1]})
+    if conditional:
+        evidence[field] = matches
+        if len(conditional) == len(matches) and all(v == conditional[0] for v in conditional):
+            values[field] = conditional[0]
+            issues = [i for i in issues if i != "max_input_per_mppt_a:invalid"]
+        else:
+            issues.append(field + ":conflict")
     return {"source_url": source_url, "raw_rows": rows, "values": values,
-            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v2"}
+            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v3"}

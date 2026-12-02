@@ -41,18 +41,27 @@ def parse_inverter_scalars(html, source_url):
             values[field] = parsed[0]
 
     for label, field in (("Zakres napięcia pracy PV", "pv_operating_range_v"),
+                         ("Pełny zakres napięcia MPPT przy obciążeniu znamionowym", "full_load_mppt_range_v"),
+                         ("Liczba MPPT / maks. liczba wejść", "mppt_and_total_inputs"),
                          ("Liczba MPPT / wejścia na MPPT", "mppt_inputs")):
-        matches = [row for row in rows if row["label"] == label]
+        aliases = {label}
+        if field == "pv_operating_range_v":
+            aliases.add("Zakres napięcia MPPT")
+        matches = [row for row in rows if row["label"] in aliases]
         evidence[field] = matches
         parsed = []
         for row in matches:
             text = row["value"].replace("\u00a0", " ").strip()
-            if field == "pv_operating_range_v":
+            if field in ("pv_operating_range_v", "full_load_mppt_range_v"):
                 match = re.fullmatch(r"([0-9]+(?:[.,][0-9]+)?)\s*[-–]\s*([0-9]+(?:[.,][0-9]+)?)\s*V", text)
                 if match:
                     low, high = (Decimal(v.replace(",", ".")) for v in match.groups())
                     if 0 < low < high:
                         parsed.append([str(low), str(high)])
+            elif field == "mppt_and_total_inputs":
+                match = re.fullmatch(r"([1-9][0-9]?) / ([1-9][0-9]?)", text)
+                if match and int(match[2]) >= int(match[1]):
+                    parsed.append({"mppt_count":int(match[1]), "total_inputs":int(match[2])})
             else:
                 match = re.fullmatch(r"([1-9][0-9]?) / ([1-9](?:\+[1-9])*)", text)
                 if match:
@@ -83,4 +92,4 @@ def parse_inverter_scalars(html, source_url):
         else:
             issues.append(field + ":conflict")
     return {"source_url": source_url, "raw_rows": rows, "values": values,
-            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v3"}
+            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v4"}

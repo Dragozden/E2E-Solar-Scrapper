@@ -33,3 +33,16 @@ def test_conditional_current_keeps_string_counts():
         result = parse_inverter_scalars("",URL)
     assert result["values"]["max_input_by_string_count_a"] == {"1":"20", "2":"30"}
     assert "max_input_per_mppt_a" not in result["values"]
+
+
+def test_total_input_count_is_kept_separate():
+    with patch("scraper.inverter_detail_specs.raw_attribute_rows", return_value=[
+        {"label":"Liczba MPPT / maks. liczba wejść","value":"2 / 4"},
+        {"label":"Zakres napięcia MPPT","value":"200–1000 V"},
+        {"label":"Pełny zakres napięcia MPPT przy obciążeniu znamionowym","value":"370–800 V"}
+    ]):
+        result = parse_inverter_scalars("",URL)
+    assert result["values"]["mppt_and_total_inputs"] == {"mppt_count":2,"total_inputs":4}
+    assert "mppt_inputs" not in result["values"]
+    assert result["values"]["pv_operating_range_v"] == ["200","1000"]
+    assert result["values"]["full_load_mppt_range_v"] == ["370","800"]

@@ -32,7 +32,19 @@ def project_inputs(payload, panel_urls, inverter_ids):
             raise ValueError("Nieprawidłowe koszty dodatkowe.")
         if type(assumptions["inverter_count"]) is not int or assumptions["inverter_count"] != 1:
             raise ValueError("Projektant obsługuje jeden falownik.")
-        return {"pv_panel": panel, "pv_inverter": ids[inverter], "pv_module_count": count,
+        hot = assumptions.get("hot_cell_c", 70.0)
+        beta = assumptions.get("beta_vmp_pct_c")
+        model = assumptions.get("evidence_model")
+        url = assumptions.get("evidence_url")
+        if type(hot) not in (int, float) or not isfinite(hot) or not 25 <= hot <= 120:
+            raise ValueError("Nieprawidłowa maksymalna temperatura ogniwa.")
+        if beta is not None and (type(beta) not in (int, float) or not isfinite(beta) or not -5 <= beta <= -0.001):
+            raise ValueError("Nieprawidłowy współczynnik temperaturowy Vmp.")
+        if any(value is not None and not isinstance(value, str) for value in (model, url)):
+            raise ValueError("Nieprawidłowe źródło Vmp.")
+        return {"pv_hot_c": float(hot), "pv_has_vmp_source": beta is not None,
+                "pv_beta_vmp": float(beta) if beta is not None else -0.3,
+                "pv_evidence_model": model or "", "pv_evidence_url": url or "", "pv_panel": panel, "pv_inverter": ids[inverter], "pv_module_count": count,
                 "pv_cold_c": float(cold), "pv_extra_cost": float(extra)}
     except (KeyError, TypeError, UnicodeError, json.JSONDecodeError, OverflowError) as exc:
         raise ValueError("Plik nie zawiera poprawnej konfiguracji projektu.") from exc

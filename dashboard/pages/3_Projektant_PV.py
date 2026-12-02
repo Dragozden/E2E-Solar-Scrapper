@@ -7,6 +7,7 @@ import streamlit as st
 from psycopg.rows import dict_row
 from dashboard.db import connection_config
 from dashboard.pv_project import project_inputs
+from dashboard.pv_scenario import scenario_query
 
 st.set_page_config(page_title="Projektant PV", layout="wide")
 st.title("Projektant PV")
@@ -26,7 +27,8 @@ try:
         st.stop()
     panel_labels = {p["source_url"]:p["title"] for p in panels}
     inverter_labels = {i["product_id"]:i["title"] for i in inverters}
-    for key, default in {"pv_module_count": 20, "pv_cold_c": -15.0, "pv_extra_cost": 0.0}.items():
+    for key, default in {"pv_module_count": 20, "pv_cold_c": -15.0, "pv_extra_cost": 0.0, "pv_hot_c": 70.0, "pv_has_vmp_source": False,
+                         "pv_beta_vmp": -0.3, "pv_evidence_model": "", "pv_evidence_url": ""}.items():
         st.session_state.setdefault(key, default)
     uploaded = st.file_uploader("Wczytaj zapisaną konfigurację projektu", type=["json"])
     if uploaded is not None and st.button("Zastosuj konfigurację z pliku"):
@@ -84,7 +86,7 @@ try:
                    i.price_pln as inverter_price, i.collected_at as inverter_observed_at,
                    p.voc_v, p.temp_coeff_voc_pct_c, p.max_system_voltage_v,
                    p.is_technical_comparable, i.max_pv_voltage_v, p.technical_power_w,
-                   i.max_pv_input_w, i.max_input_per_mppt_w
+                   i.max_pv_input_w, i.max_input_per_mppt_w, p.model
             from gold.panel_technical_comparison p
             cross join gold.inverter_technical_catalog i
             where p.source_url=%s and i.product_id=%s
@@ -166,6 +168,52 @@ else:
     st.caption("Ta kontrola dotyczy mocy znamionowej STC. Rozdział mocy na trackery i kwalifikacja elektryczna wymagają pozostałych danych projektu.")
 
 
+st.subheader("Rozdział modułów na MPPT")
+st.caption("Ocena obejmuje identyczne moduły i jeden string na każdy użyty tracker. Nie obejmuje równoległego łączenia stringów.")
+hot_c = st.number_input("Maksymalna temperatura ogniwa [°C]", min_value=25.0, max_value=120.0, key="pv_hot_c")
+st.caption("Temperatura 70°C jest scenariuszem testowym i wymaga doboru dla lokalizacji oraz montażu.")
+has_vmp_source = st.checkbox("Mam źródło współczynnika temperaturowego Vmp dla wybranego modelu", key="pv_has_vmp_source")
+beta_vmp = evidence_model = evidence_url = None
+if has_vmp_source:
+    beta_vmp = st.number_input("Współczynnik temperaturowy Vmp [%/°C]", min_value=-5.0, max_value=-0.001, format="%.3f", key="pv_beta_vmp")
+    evidence_model = st.text_input("Model panelu wskazany w źródle Vmp", key="pv_evidence_model")
+    evidence_url = st.text_input("Adres źródła współczynnika Vmp", key="pv_evidence_url")
+    st.caption(f"Model w katalogu: {costs['model'] if costs else 'brak'}. Wartość współczynnika należy przepisać ze źródła; domyślna jest wyłącznie przykładem.")
+scenario = None
+try:
+    with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
+        scenario = conn.execute(scenario_query(), {
+            "panel_url": panel, "inverter_id": inverter, "module_count": module_count,
+            "cold_cell_c": cold_c, "hot_cell_c": hot_c, "beta_vmp_pct_c": beta_vmp,
+            "evidence_model": evidence_model, "evidence_url": evidence_url,
+        }).fetchone()
+except (psycopg.Error, ValueError):
+    st.error("Nie udało się obliczyć rozdziału modułów.")
+if scenario:
+    statuses = {
+        "review": "Dane do rozdziału modułów wymagają uzupełnienia lub weryfikacji.",
+        "empty_voltage_window": "Brak długości stringu spełniającej zakres napięć.",
+        "current_limit": "Prądy modułu przekraczają limit wejściowy.",
+        "no_integer_allocation": "Nie można rozdzielić tej liczby modułów w zadanych granicach.",
+        "candidate": "Obliczono wariant rozdziału modułów do dalszej weryfikacji.",
+    }
+    st.write(statuses.get(scenario["allocation_status"], "Wynik wymaga weryfikacji."))
+    if scenario["min_modules"] is not None and scenario["max_modules"] is not None:
+        st.write(f"Zakres według napięć: {scenario['min_modules']:.0f}–{scenario['max_modules']:.0f} modułów w stringu.")
+    if scenario["modules_per_active_tracker"] is not None:
+        st.write("Moduły na kolejnych użytych MPPT: " + " / ".join(map(str, scenario["modules_per_active_tracker"])))
+        power_labels = {
+            "review": "Limity mocy wymagają uzupełnienia lub weryfikacji.",
+            "array_power_above_limit": "Przekroczona graniczna moc wejściowa PV.",
+            "tracker_power_above_limit": "Przekroczona graniczna moc jednego MPPT.",
+            "within_stc_power_limits": "Rozdział mieści się w udokumentowanych limitach mocy STC.",
+        }
+        st.write(power_labels.get(scenario["power_status"], "Wynik mocy wymaga weryfikacji."))
+    if scenario["beta_vmp_pct_c"] is None:
+        st.info("Potrzebny jest współczynnik Vmp, dokładna nazwa modelu zgodna z katalogiem i adres źródła. Współczynnik Pmax ani Voc nie zastępuje współczynnika Vmp.")
+st.caption("Wynik wykorzystuje dane katalogowe i źródło podane przez użytkownika. Nie potwierdza pełnej kwalifikacji elektrycznej instalacji.")
+
+
 st.subheader("Zapis konfiguracji")
 st.caption("Plik zachowuje wybrane urządzenia, założenia, obserwacje cen i wyniki częściowych kontroli. Pełny dobór stringów pozostaje do weryfikacji.")
 
@@ -184,11 +232,12 @@ project = {
         "inverter_id": inverter, "inverter_title": inverter_labels[inverter],
         "module_count": module_count,
     },
-    "assumptions": {"cold_cell_c": cold_c, "inverter_count": 1},
+    "assumptions": {"cold_cell_c": cold_c, "inverter_count": 1, "hot_cell_c": hot_c,
+                    "beta_vmp_pct_c": beta_vmp, "evidence_model": evidence_model, "evidence_url": evidence_url},
     "catalog_snapshot": costs,
     "costs": {"extra_cost_pln": extra_cost, "investment_pln": total_investment},
     "checks": {"single_string_stc_current": row, "cold_voc": voltage_check,
-               "array_stc_power": power_check},
+               "array_stc_power": power_check, "string_scenario": scenario},
     "qualification": {
         "status": "incomplete",
         "pending": ["variant_specific_vmp_temperature_evidence", "hot_cell_temperature",

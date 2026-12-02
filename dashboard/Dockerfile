@@ -17,6 +17,8 @@ RUN python -m pip install --no-cache-dir -r /tmp/requirements-docker.txt
 
 COPY --chown=dashboard:dashboard dashboard/ /app/dashboard/
 
+COPY --chown=dashboard:dashboard dbt/solar_dbt/macros/ /app/dbt/solar_dbt/macros/
+
 USER dashboard
 EXPOSE 8501
 

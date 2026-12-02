@@ -30,7 +30,7 @@ _Values shown are historical snapshots; actual catalog contents change._
 
 ## PV design pilot
 
-The dashboard includes an inverter catalog, pair selection with STC current checks and cold Voc limits, equipment costing, and a cash-flow calculator with annual simulation report import. Inverter technical coverage is an eighteen-variant pilot. String allocation and hourly DC/AC simulation have tested calculation components. Full electrical qualification and broader technical catalog coverage remain in progress.
+The dashboard includes an inverter catalog, pair selection with STC current checks and cold Voc limits, equipment costing, and a cash-flow calculator with annual simulation report import. Inverter technical coverage is an eighteen-variant pilot. The designer evaluates one-string-per-tracker allocations using the same dbt macros as the tested calculation pipeline. Variant-specific Vmp temperature evidence and design temperatures can be supplied as scenario inputs; missing evidence keeps the result under review. Project JSON preserves these inputs. Hourly DC/AC simulation has tested calculation components. Full electrical qualification and broader technical catalog coverage remain in progress.
 
 The application currently runs on the workstation. A future home server is planned once hardware is available. See [local operation and homelab migration](docs/homelab_migration.md) for the recovery and migration procedure.
 

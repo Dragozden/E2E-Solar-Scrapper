@@ -19,6 +19,10 @@ with panels as (
         ('full_load_mppt_window', i.full_load_min_v > 0 and i.full_load_max_v > i.full_load_min_v
             and i.max_pv_voltage_v >= i.full_load_max_v),
         ('single_string_current_limits', i.single_string_max_a > 0 and i.max_isc_per_mppt_a >= i.single_string_max_a),
+        ('max_dc_voltage', i.max_pv_voltage_v > 0),
+        ('mppt_count', i.mppt_count > 0 and i.mppt_count = trunc(i.mppt_count)),
+        ('hard_array_power', i.max_pv_input_w > 0),
+        ('hard_tracker_power', i.max_input_per_mppt_w > 0),
         ('recommended_pv_power', i.recommended_max_pv_wp > 0 and i.pv_limit_disputed is false)
     ) f(parameter, usable)
 )

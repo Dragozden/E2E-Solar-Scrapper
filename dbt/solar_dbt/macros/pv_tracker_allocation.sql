@@ -1,12 +1,12 @@
 -- Identical modules and independent, equally rated trackers, one string per used tracker.
 -- Choose the fewest active trackers and balance lengths to within one module.
-{% macro pv_tracker_allocation(inputs) %}
+{% macro pv_tracker_allocation(inputs, max_length_expression="max_modules") %}
 with candidates as (
     select s.*,
            case when module_count > 0 and module_count = trunc(module_count)
                      and min_modules >= 1 and min_modules = trunc(min_modules)
                      and max_modules >= min_modules and max_modules = trunc(max_modules)
-                then ceil(module_count::numeric / max_modules) end as needed_trackers
+                then ceil(module_count::numeric / nullif(({{ max_length_expression }}), 0)) end as needed_trackers
     from {{ inputs }} s
 ), assessed as (
     select candidates.*,

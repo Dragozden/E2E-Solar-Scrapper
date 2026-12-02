@@ -39,5 +39,33 @@ def parse_inverter_scalars(html, source_url):
             issues.append(field + ":conflict")
         else:
             values[field] = parsed[0]
+
+    for label, field in (("Zakres napięcia pracy PV", "pv_operating_range_v"),
+                         ("Liczba MPPT / wejścia na MPPT", "mppt_inputs")):
+        matches = [row for row in rows if row["label"] == label]
+        evidence[field] = matches
+        parsed = []
+        for row in matches:
+            text = row["value"].replace("\u00a0", " ").strip()
+            if field == "pv_operating_range_v":
+                match = re.fullmatch(r"([0-9]+(?:[.,][0-9]+)?)\s*[-–]\s*([0-9]+(?:[.,][0-9]+)?)\s*V", text)
+                if match:
+                    low, high = (Decimal(v.replace(",", ".")) for v in match.groups())
+                    if 0 < low < high:
+                        parsed.append([str(low), str(high)])
+            else:
+                match = re.fullmatch(r"([1-9][0-9]?) / ([1-9](?:\+[1-9])*)", text)
+                if match:
+                    inputs = [int(n) for n in match[2].split("+")]
+                    if int(match[1]) == len(inputs):
+                        parsed.append(inputs)
+        if not matches:
+            issues.append(field + ":missing")
+        elif len(parsed) != len(matches):
+            issues.append(field + ":invalid")
+        elif any(value != parsed[0] for value in parsed):
+            issues.append(field + ":conflict")
+        else:
+            values[field] = parsed[0]
     return {"source_url": source_url, "raw_rows": rows, "values": values,
-            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v1"}
+            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v2"}

@@ -1,6 +1,8 @@
 """Offline scalar extraction retaining each raw row as evidence."""
 import re
 from decimal import Decimal
+from urllib.parse import urljoin, urlsplit, urlunsplit
+from bs4 import BeautifulSoup
 from scraper.inverter_catalog import product_url
 from scraper.panel_detail_specs import raw_attribute_rows
 
@@ -91,5 +93,20 @@ def parse_inverter_scalars(html, source_url):
             issues = [i for i in issues if i != "max_input_per_mppt_a:invalid"]
         else:
             issues.append(field + ":conflict")
+
+    documents = {}
+    for link in BeautifulSoup(html, "html.parser").select("a[href]"):
+        try:
+            url = urlsplit(urljoin(source_url, link["href"]))
+            if (url.scheme != "https" or not url.hostname or url.username or url.password
+                    or url.port not in (None, 443) or not url.path.lower().endswith(".pdf")):
+                continue
+        except ValueError:
+            continue
+        description = (link.get_text(" ", strip=True) + " " + url.path).casefold()
+        if not any(token in description for token in ("datasheet", "karta", "katal", "certyf", "manual", "instruk", "specification")):
+            continue
+        target = urlunsplit((url.scheme, url.netloc, url.path, url.query, ""))
+        documents.setdefault(target, {"url": target, "label": link.get_text(" ", strip=True)})
     return {"source_url": source_url, "raw_rows": rows, "values": values,
-            "evidence": evidence, "issues": issues, "parser_version": "inverter-scalars-v4"}
+            "evidence": evidence, "issues": issues, "document_links": list(documents.values()), "parser_version": "inverter-scalars-v5"}

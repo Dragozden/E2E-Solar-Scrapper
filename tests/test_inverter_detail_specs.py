@@ -46,3 +46,20 @@ def test_total_input_count_is_kept_separate():
     assert "mppt_inputs" not in result["values"]
     assert result["values"]["pv_operating_range_v"] == ["200","1000"]
     assert result["values"]["full_load_mppt_range_v"] == ["370","800"]
+
+
+def test_pdf_links_deduplicate_and_reject_credentials():
+    html = (
+        '<a href="/docs/spec.PDF#page=2">Datasheet</a>'
+        '<a href="/docs/spec.PDF#page=3">Copy</a>'
+        '<a href="https://manufacturer.example/manual.pdf">Manual</a>'
+        '<a href="https://user:pass@manufacturer.example/private.pdf">Private</a>'
+        '<a href="http://manufacturer.example/insecure.pdf">Insecure</a>'
+        '<a href="javascript:alert(1)">Invalid</a>'
+    )
+    with patch("scraper.inverter_detail_specs.raw_attribute_rows", return_value=[]):
+        result = parse_inverter_scalars(html, URL)
+    assert result["document_links"] == [
+        {"url":"https://sklepsoltech.pl/docs/spec.PDF","label":"Datasheet"},
+        {"url":"https://manufacturer.example/manual.pdf","label":"Manual"},
+    ]

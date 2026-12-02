@@ -1,5 +1,7 @@
 """Pair selection and direct-input STC current assessment."""
 from decimal import Decimal, ROUND_FLOOR
+from datetime import datetime, timezone
+import json
 import psycopg
 import streamlit as st
 from psycopg.rows import dict_row
@@ -54,6 +56,11 @@ a.metric("Limit wejścia", amps(row["single_string_max_a"]))
 b.metric("Isc panelu", amps(row["isc_a"]))
 b.metric("Limit Isc na MPPT", amps(row["max_isc_per_mppt_a"]))
 st.caption("Dobór stringu wymaga także napięć przy temperaturach projektowych, tolerancji, warunków promieniowania i ograniczeń producenta.")
+
+extra_cost = None
+total_investment = None
+voltage_check = {"status": "review"}
+power_check = {"status": "review"}
 
 st.subheader("Koszt urządzeń")
 module_count = st.number_input("Liczba modułów w instalacji", min_value=1, max_value=10000, value=20)
@@ -112,6 +119,10 @@ else:
     cold_voc = voc * (1 + beta * (Decimal(str(cold_c)) - 25) / 100)
     ceiling = min(Decimal(str(costs["max_system_voltage_v"])), Decimal(str(costs["max_pv_voltage_v"])))
     count = int((ceiling / cold_voc).to_integral_value(rounding=ROUND_FLOOR))
+    voltage_check = {
+        "status": "voc_ceiling_calculated", "module_voc_v": str(cold_voc),
+        "voltage_ceiling_v": str(ceiling), "max_modules_by_voc": count,
+    }
     x,y = st.columns(2)
     x.metric("Voc modułu przy zadanej temperaturze", f"{cold_voc:.2f} V")
     y.metric("Górna granica modułów według Voc", str(count))
@@ -123,6 +134,13 @@ if costs is None or costs["technical_power_w"] is None or not costs["is_technica
     st.info("Do obliczenia mocy instalacji brakuje zakwalifikowanej mocy modułu.")
 else:
     array_w = module_count * costs["technical_power_w"]
+    power_check = {
+        "status": "review" if costs["max_pv_input_w"] is None else (
+            "array_power_above_limit" if array_w > costs["max_pv_input_w"] else "within_array_stc_power_limit"),
+        "array_stc_w": str(array_w),
+        "max_pv_input_w": None if costs["max_pv_input_w"] is None else str(costs["max_pv_input_w"]),
+        "max_input_per_mppt_w": None if costs["max_input_per_mppt_w"] is None else str(costs["max_input_per_mppt_w"]),
+    }
     st.metric("Moc zainstalowana modułów STC", f"{array_w / 1000:.3f} kWp")
     limit = costs["max_pv_input_w"]
     if limit is None:
@@ -134,3 +152,39 @@ else:
     if costs["max_input_per_mppt_w"] is not None:
         st.write(f"Limit mocy jednego MPPT: {costs['max_input_per_mppt_w']:,.0f} W.")
     st.caption("Ta kontrola dotyczy mocy znamionowej STC. Rozdział mocy na trackery i kwalifikacja elektryczna wymagają pozostałych danych projektu.")
+
+
+st.subheader("Zapis konfiguracji")
+st.caption("Plik zachowuje wybrane urządzenia, założenia, obserwacje cen i wyniki częściowych kontroli. Pełny dobór stringów pozostaje do weryfikacji.")
+
+def json_value(value):
+    if isinstance(value, Decimal):
+        return str(value)
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    raise TypeError(f"Unsupported project value: {type(value).__name__}")
+
+project = {
+    "schema": "e2e-solar-project-v1",
+    "exported_at_utc": datetime.now(timezone.utc).isoformat(),
+    "selection": {
+        "panel_url": panel, "panel_title": panel_labels[panel],
+        "inverter_id": inverter, "inverter_title": inverter_labels[inverter],
+        "module_count": module_count,
+    },
+    "assumptions": {"cold_cell_c": cold_c, "inverter_count": 1},
+    "catalog_snapshot": costs,
+    "costs": {"extra_cost_pln": extra_cost, "investment_pln": total_investment},
+    "checks": {"single_string_stc_current": row, "cold_voc": voltage_check,
+               "array_stc_power": power_check},
+    "qualification": {
+        "status": "incomplete",
+        "pending": ["variant_specific_vmp_temperature_evidence", "hot_cell_temperature",
+                    "mppt_string_allocation", "manufacturer_requirements_and_design_conditions"],
+    },
+}
+st.download_button(
+    "Pobierz konfigurację projektu (JSON)",
+    data=json.dumps(project, default=json_value, ensure_ascii=False, indent=2, allow_nan=False),
+    file_name="e2e-solar-project.json", mime="application/json",
+)

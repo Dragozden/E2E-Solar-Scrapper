@@ -1,0 +1,29 @@
+version: 2
+
+unit_tests:
+  - name: single_string_current_boundaries
+    model: pv_single_string_current_screen
+    given:
+      - input: ref('panel_technical_comparison')
+        format: sql
+        rows: |
+          select * from (values
+            ('equal', true, 16, 22),
+            ('over_imp', true, 16.01, 20),
+            ('over_both', true, 17, 22.01),
+            ('missing', true, null, 18),
+            ('invalid', true, 16, 15),
+            ('unqualified', false, 12, 14)
+          ) as panels(source_url, is_technical_comparable, imp_a, isc_a)
+      - input: ref('inverter_technical_catalog')
+        format: sql
+        rows: |
+          select '1'::text as product_id, 16 as single_string_max_a, 22 as max_isc_per_mppt_a
+    expect:
+      rows:
+        - {panel_url: equal, stc_current_result: within_stc_current_limits}
+        - {panel_url: over_imp, stc_current_result: operating_current_above_limit}
+        - {panel_url: over_both, stc_current_result: isc_above_limit}
+        - {panel_url: missing, stc_current_result: review}
+        - {panel_url: invalid, stc_current_result: review}
+        - {panel_url: unqualified, stc_current_result: review}

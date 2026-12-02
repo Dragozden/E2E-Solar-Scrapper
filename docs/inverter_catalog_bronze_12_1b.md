@@ -1,0 +1,13 @@
+# Inverter catalog Bronze (12.1b)
+
+The collector remains read-only. Save its JSON stdout separately from stderr progress. Import a saved report with `scripts/import_inverter_catalog.py --report FILE` (offline preview), then explicitly add `--apply --confirm-source-permission` after checking the source terms and storage permissions. For incomplete or single-category snapshots, also require `--allow-partial`. Install `scripts/migrate_inverter_catalog.py` once before the write; init SQL is also used for fresh databases.
+
+The two append-oriented Bronze tables retain one run per canonical report SHA256 (including its original collection time), and every observation per product and category, including source URL, page URL/hash, original fields and conflict flags. `complete` refers to requested categories; `full_catalog` requires all three categories to terminate normally. Neither is evidence of current stock. No deletion, automatic availability inference, or technical approval occurs. A repeated identical report does not append another run. A new collection is a separate run. Run and observation writes are in one transaction. Raw rows have not been independently authenticated against original HTML: the report hash is an integrity/deduplication identifier, not source authentication. Preserve the collector JSON outside Git; do not commit vendor content. Do not equate reports containing absent products with delisting.
+
+The import does not contact the retailer. Unknown availability remains unknown, missing producer remains null, and used-device wording remains in the raw title. Future Silver/Gold logic must account for conflicts, condition and incomplete catalog coverage. Do not schedule yet. Update backups and restore verification for the new tables before production use. No new read-only dashboard grants are needed until dbt/Gold is added.
+
+## Reviewed category subset
+
+Pass the review artifact as `--report` and the original collector file as `--source-report`. Run the catalog migration to create `bronze.inverter_subset_lineage` before applying. Preview verifies both source hashes, the complete sequence of retained pages and all counts. A write requires the existing partial-import and source-permission flags. Each parent report and ordered selection of categories identifies a single import. A repeat with different provenance raises an error.
+
+The run retains its parent's collection timestamp and acquisition mode. Its HTTP request count is zero for the offline derivation. The lineage row records the original request count, canonical parent and subset hashes, exact parent file hash and excluded categories with reasons. The category completeness flags refer to the included categories. A subset always has `full_catalog = false`.

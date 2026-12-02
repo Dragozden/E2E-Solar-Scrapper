@@ -139,7 +139,7 @@ def restore_run_args(name: str, volume: str, password: str) -> list[str]:
     ]
 
 
-def restore_query_args(name: str) -> list[str]:
+def restore_query_args(name: str, *, include_inverters: bool = False) -> list[str]:
     counts_sql = """
     SELECT json_build_object(
         'scrape_runs', (SELECT COUNT(*) FROM bronze.scrape_runs),
@@ -150,11 +150,13 @@ def restore_query_args(name: str) -> list[str]:
         'gold_daily', (SELECT COUNT(*) FROM gold.daily_market_prices)
     )::text;
     """
+    if include_inverters:
+        counts_sql = counts_sql.replace("'scrape_runs',", "'inverter_runs', (SELECT COUNT(*) FROM bronze.inverter_scrape_runs), 'inverter_observations', (SELECT COUNT(*) FROM bronze.inverter_scrape_raw), 'inverter_lineage', (SELECT COUNT(*) FROM bronze.inverter_subset_lineage), 'inverter_catalog', (SELECT COUNT(*) FROM gold.inverter_technical_catalog), 'pair_screen', (SELECT COUNT(*) FROM gold.pv_single_string_current_screen), 'scrape_runs',")
     return ["exec", name, "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1",
             "--username=postgres", f"--dbname={RESTORE_DB}", "-c", counts_sql]
 
 
-def verify_backup(dump: Path, *, wait_seconds: int = 90) -> dict:
+def verify_backup(dump: Path, *, wait_seconds: int = 90, include_inverters: bool = False) -> dict:
     """Restore dump to a newly generated, isolated PostgreSQL 17 volume.
 
     Never issues SQL or restore commands against solar-postgres.
@@ -183,7 +185,7 @@ def verify_backup(dump: Path, *, wait_seconds: int = 90) -> dict:
         docker("exec", name, "pg_restore", "--username=postgres", f"--dbname={RESTORE_DB}",
                "--no-owner", "--no-acl", "--single-transaction", "--exit-on-error",
                "/tmp/restore.dump")
-        result = docker(*restore_query_args(name))
+        result = docker(*restore_query_args(name, include_inverters=True)) if include_inverters else docker(*restore_query_args(name))
         counts = json.loads(result.stdout.strip())
         for key in ("scrape_runs", "raw_panels", "silver_panels", "gold_ranking", "gold_history", "gold_daily"):
             if key not in counts or not isinstance(counts[key], int):
@@ -225,13 +227,14 @@ def main() -> None:
     verify = sub.add_parser("verify", help="Verify SHA256 and restore to an isolated DB")
     verify.add_argument("backup", nargs="?", type=Path)
     verify.add_argument("--directory", type=Path, default=DEFAULT_BACKUP_DIR)
+    verify.add_argument("--include-inverters", action="store_true", help="Require inverter tables and views in restored backup")
     args = parser.parse_args()
     try:
         if args.command == "create":
             create_backup(args.directory, args.container)
         else:
             dump = args.backup or latest_backup(args.directory)
-            verify_backup(dump.resolve())
+            verify_backup(dump.resolve(), include_inverters=args.include_inverters)
     except (BackupError, OSError, ValueError, json.JSONDecodeError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
 

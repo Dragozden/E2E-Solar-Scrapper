@@ -1,0 +1,63 @@
+"""Interactive scenario calculator for the existing Streamlit dashboard."""
+import json
+import pandas as pd
+import streamlit as st
+
+from dashboard.pv_economics import annual_yield_from_report, project_cash_flows
+
+st.set_page_config(page_title="Opłacalność PV", layout="wide")
+st.title("Opłacalność instalacji PV")
+st.caption("Domyślna produkcja pochodzi z symulacji 10 kWp dla Warszawy za 2023 r. Koszty i ceny są przykładowe.")
+
+context = st.session_state.get("design_cost_context")
+if context:
+    st.write(f"Projekt: {context['module_count']} × {context['panel']}; falownik {context['inverter']}.")
+    st.caption(f"Przekazana wycena: {context['investment_pln']:,.2f} zł, w tym pozostałe koszty {context['extra_cost_pln']:,.2f} zł.")
+    st.info("Wprowadź produkcję AC lub wczytaj raport symulacji dla wybranej konfiguracji. Domyślna produkcja dotyczy referencyjnej instalacji 10 kWp w Warszawie.")
+
+uploaded = st.file_uploader("Raport rocznej symulacji uzysku", type=["json"])
+if uploaded is not None:
+    try:
+        payload = uploaded.getvalue()
+        if len(payload) > 2 * 1024 * 1024:
+            raise ValueError("Report exceeds 2 MiB")
+        production_from_report = annual_yield_from_report(json.loads(payload))
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError, UnicodeError):
+        st.error("Raport wymaga 12 kompletnych miesięcy i zgodnej rocznej sumy energii AC.")
+        st.stop()
+    if st.session_state.get("yield_report_bytes") != payload:
+        st.session_state["production_kwh"] = float(production_from_report)
+        st.session_state["yield_report_bytes"] = payload
+    st.caption(f"Produkcja AC z raportu: {production_from_report:,.3f} kWh.")
+
+left, right = st.columns(2)
+with left:
+    production = st.number_input("Roczna produkcja AC [kWh]", min_value=0.0, value=11339.298, format="%.3f", key="production_kwh")
+    self_use = st.slider("Autokonsumpcja [%]", 0, 100, 40)
+    avoided = st.number_input("Wartość unikniętego zakupu [zł/kWh]", min_value=0.0, value=1.0)
+    export = st.number_input("Cena eksportu [zł/kWh]", value=0.30)
+with right:
+    if "pending_investment_pln" in st.session_state:
+        st.session_state["investment_pln"] = st.session_state.pop("pending_investment_pln")
+    investment = st.number_input("Koszt instalacji [zł]", min_value=0.01, value=40000.0, key="investment_pln")
+    upkeep = st.number_input("Roczne koszty utrzymania [zł]", min_value=0.0, value=400.0)
+    years = st.number_input("Okres analizy [lata]", 1, 100, 20)
+    discount = st.number_input("Realna stopa dyskontowa [%]", min_value=0.0, value=5.0)
+    degradation = st.number_input("Roczny spadek produkcji [%]", 0.0, 100.0, 0.5)
+
+result = project_cash_flows(annual_ac_kwh=production, self_use_fraction=self_use / 100,
+                            avoided_pln_kwh=avoided, export_pln_kwh=export, investment_pln=investment,
+                            annual_cost_pln=upkeep, years=years, discount_rate=discount / 100,
+                            degradation_rate=degradation / 100)
+payback = result["simple_payback_years"]
+a, b, c = st.columns(3)
+a.metric("Prosty okres zwrotu", "Brak w okresie analizy" if payback is None else f"{payback:.2f} lat")
+b.metric("Wartość bieżąca netto", f"{result['npv_pln']:,.0f} zł")
+c.metric("ROI w okresie analizy", f"{100 * result['horizon_roi']:.1f}%")
+st.caption("Model przyjmuje stałe ceny realne. Pomija podatki, finansowanie, dotacje i wymiany urządzeń.")
+flows = pd.DataFrame(result["years"]).set_index("year")
+flows.index.name = "Rok"
+st.line_chart(flows["cumulative_pln"].rename("Skumulowany przepływ [zł]"))
+st.dataframe(flows.rename(columns={"self_use_kwh":"Autokonsumpcja [kWh]", "export_kwh":"Eksport [kWh]",
+    "savings_pln":"Oszczędność [zł]", "export_revenue_pln":"Przychód z eksportu [zł]",
+    "net_pln":"Przepływ netto [zł]", "cumulative_pln":"Narastająco [zł]"}))

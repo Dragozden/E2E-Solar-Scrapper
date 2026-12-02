@@ -1,0 +1,29 @@
+# Local operation and future home server
+
+The current workstation runs the application. A home server is the intended destination once the hardware is available. Host address, operating system, storage layout and remote access remain to be selected.
+
+## Current services
+
+Run Compose from docker/. Published ports bind to 127.0.0.1. The dashboard is at http://127.0.0.1:8501. Its pages include panel analytics, inverter offers, a PV pair designer and a cash-flow calculator.
+
+The inverter technical catalog has ten pilot variants. Complete string qualification still requires variant-specific hot Vmp evidence and all applicable manufacturer limits. Annual simulations use explicit weather and equipment assumptions.
+
+## Prepare a migration
+
+1. Preserve the Git revision, uv.lock and Docker build files. Rebuild images for the new host architecture.
+2. Create a fresh PostgreSQL backup and run scripts/postgres_backup.py verify BACKUP --include-inverters. Store the archive, checksum manifest and restore report on protected storage.
+3. Transfer root .env, docker/.env and dashboard/.env over a protected channel. Keep secret values outside Git.
+4. Inventory Docker volumes with docker compose config --volumes. PostgreSQL data, Airflow state/logs and pgAdmin configuration have separate lifecycles. The PostgreSQL dump covers database content. Airflow SQLite, logs and other service state require a separate transfer while their writers are stopped.
+5. On the new host, restore into a separate fresh PostgreSQL destination and compare Bronze counts, inverter lineage, Gold catalogs and historical observations against the verified report.
+6. Build dbt models, then run scripts/grant_pv_designer_reader.py and its --check mode. Start the dashboard and verify all pages and report imports.
+7. Keep the workstation copy available during acceptance. Enable scheduled collection on only one host after the destination has passed acceptance.
+
+Retain localhost bindings initially. LAN/VPN exposure and authentication can be configured once the destination and intended users are known. Check backup destinations and capacity on the selected machine.
+
+## Reproduce an annual simulation
+
+From the repository root, provide an existing complete PVGIS hourly JSON file and a new output path.
+
+    uv run --frozen python scripts/simulate_pv_year.py --weather WEATHER.json --output RESULT.json --array-kw 13 --inverter-kw 10 --gamma-pct-c=-0.26 --module-efficiency 0.241
+
+The output records weather and model hashes, monthly totals and scenario assumptions. Upload it on the economics page. The yield estimate and electrical string qualification are separate steps of the project workflow.

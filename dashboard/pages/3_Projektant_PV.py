@@ -1,0 +1,118 @@
+"""Pair selection and direct-input STC current assessment."""
+from decimal import Decimal, ROUND_FLOOR
+import psycopg
+import streamlit as st
+from psycopg.rows import dict_row
+from dashboard.db import connection_config
+
+st.set_page_config(page_title="Projektant PV", layout="wide")
+st.title("Projektant PV")
+st.caption("Ocena prądów STC dla jednego stringu podłączonego bezpośrednio do wejścia falownika.")
+
+@st.cache_data(ttl=300)
+def options():
+    with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
+        panels = conn.execute("select source_url, title from gold.panel_technical_comparison order by title").fetchall()
+        inverters = conn.execute("select product_id, title from gold.inverter_technical_catalog order by title").fetchall()
+    return panels, inverters
+
+try:
+    panels, inverters = options()
+    if not panels or not inverters:
+        st.info("Katalog wymaga ofert paneli i falowników.")
+        st.stop()
+    panel_labels = {p["source_url"]:p["title"] for p in panels}
+    inverter_labels = {i["product_id"]:i["title"] for i in inverters}
+    panel = st.selectbox("Panel", list(panel_labels), format_func=panel_labels.get)
+    inverter = st.selectbox("Falownik", list(inverter_labels), format_func=inverter_labels.get)
+    with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
+        row = conn.execute("select * from gold.pv_single_string_current_screen where panel_url=%s and inverter_id=%s",
+                           (panel, inverter)).fetchone()
+except (psycopg.Error, ValueError):
+    st.error("Nie udało się odczytać danych projektanta.")
+    st.stop()
+
+if row is None:
+    st.info("Ta para wymaga ponownego zbudowania danych projektanta.")
+    st.stop()
+labels = {"within_stc_current_limits":"Prądy STC mieszczą się w limitach",
+          "operating_current_above_limit":"Prąd roboczy przekracza limit wejścia",
+          "isc_above_limit":"Prąd zwarciowy przekracza limit MPPT",
+          "review":"Dane wymagają weryfikacji"}
+st.subheader(labels[row["stc_current_result"]])
+reasons = {"panel_quality":"jakość specyfikacji panelu", "imp_a":"prąd roboczy panelu",
+           "isc_a":"prąd zwarciowy panelu", "single_string_max_a":"limit prądu wejścia",
+           "max_isc_per_mppt_a":"limit zwarciowy MPPT", "invalid_panel_currents":"spójność prądów panelu",
+           "invalid_inverter_limits":"spójność limitów falownika"}
+if row["review_reasons"]:
+    st.write("Do weryfikacji: " + ", ".join(reasons.get(x,x) for x in row["review_reasons"]))
+def amps(value):
+    return "Brak danych" if value is None else f"{value:.2f} A"
+a,b=st.columns(2)
+a.metric("Imp panelu", amps(row["imp_a"]))
+a.metric("Limit wejścia", amps(row["single_string_max_a"]))
+b.metric("Isc panelu", amps(row["isc_a"]))
+b.metric("Limit Isc na MPPT", amps(row["max_isc_per_mppt_a"]))
+st.caption("Dobór stringu wymaga także napięć przy temperaturach projektowych, tolerancji, warunków promieniowania i ograniczeń producenta.")
+
+st.subheader("Koszt urządzeń")
+module_count = st.number_input("Liczba modułów w instalacji", min_value=1, max_value=10000, value=20)
+st.caption("Wycena obejmuje moduły i jeden falownik. Montaż, konstrukcja i pozostałe wyposażenie wymagają osobnej wyceny.")
+try:
+    with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
+        costs = conn.execute("""
+            select p.price_pln as panel_price, p.scraped_at as panel_observed_at,
+                   i.price_pln as inverter_price, i.collected_at as inverter_observed_at,
+                   p.voc_v, p.temp_coeff_voc_pct_c, p.max_system_voltage_v,
+                   p.is_technical_comparable, i.max_pv_voltage_v
+            from gold.panel_technical_comparison p
+            cross join gold.inverter_technical_catalog i
+            where p.source_url=%s and i.product_id=%s
+        """, (panel, inverter)).fetchone()
+except psycopg.Error:
+    st.error("Nie udało się odczytać cen urządzeń.")
+    st.stop()
+if costs is None or costs["panel_price"] is None or costs["inverter_price"] is None:
+    st.info("Do wyceny brakuje ceny panelu lub falownika.")
+else:
+    panel_cost = module_count * costs["panel_price"]
+    a,b,c = st.columns(3)
+    a.metric("Moduły razem", f"{panel_cost:,.2f} zł")
+    b.metric("Jeden falownik", f"{costs['inverter_price']:,.2f} zł")
+    c.metric("Suma urządzeń", f"{panel_cost + costs['inverter_price']:,.2f} zł")
+    st.write(f"Obserwacja ceny panelu: {costs['panel_observed_at']}.")
+    st.write(f"Obserwacja ceny falownika: {costs['inverter_observed_at']}.")
+
+    extra_cost = st.number_input("Pozostałe koszty instalacji [zł]", min_value=0.0, value=0.0)
+    st.caption("Wpisz wycenę montażu, konstrukcji, okablowania i pozostałego wyposażenia.")
+    total_investment = float(panel_cost + costs["inverter_price"]) + extra_cost
+    st.metric("Łączna kwota inwestycji", f"{total_investment:,.2f} zł")
+    if st.button("Przenieś koszt do opłacalności"):
+        st.session_state["pending_investment_pln"] = total_investment
+        st.session_state["design_cost_context"] = {
+            "panel": panel_labels[panel], "inverter": inverter_labels[inverter],
+            "module_count": module_count, "panel_url": panel,
+            "inverter_id": inverter, "extra_cost_pln": extra_cost,
+            "investment_pln": total_investment,
+        }
+        st.switch_page("pages/1_Opłacalność_PV.py")
+
+st.subheader("Napięcie obwodu otwartego na mrozie")
+cold_c = st.number_input("Minimalna temperatura ogniwa [°C]", min_value=-100.0, max_value=25.0, value=-15.0)
+st.caption("Temperatura −15°C jest scenariuszem testowym. W projekcie wymagana jest temperatura dobrana dla lokalizacji.")
+voltage_fields = ("voc_v", "temp_coeff_voc_pct_c", "max_system_voltage_v", "max_pv_voltage_v")
+if costs is None or any(costs[k] is None for k in voltage_fields) or not costs["is_technical_comparable"]:
+    st.info("Brakuje zakwalifikowanych parametrów napięcia tej pary.")
+elif costs["voc_v"] <= 0 or costs["temp_coeff_voc_pct_c"] >= 0 or min(costs["max_system_voltage_v"], costs["max_pv_voltage_v"]) <= 0:
+    st.info("Parametry napięcia wymagają weryfikacji.")
+else:
+    voc = Decimal(str(costs["voc_v"]))
+    beta = Decimal(str(costs["temp_coeff_voc_pct_c"]))
+    cold_voc = voc * (1 + beta * (Decimal(str(cold_c)) - 25) / 100)
+    ceiling = min(Decimal(str(costs["max_system_voltage_v"])), Decimal(str(costs["max_pv_voltage_v"])))
+    count = int((ceiling / cold_voc).to_integral_value(rounding=ROUND_FLOOR))
+    x,y = st.columns(2)
+    x.metric("Voc modułu przy zadanej temperaturze", f"{cold_voc:.2f} V")
+    y.metric("Górna granica modułów według Voc", str(count))
+    st.write(f"Limit napięcia dla tej pary: {ceiling} V.")
+    st.caption("Wynik dotyczy napięcia obwodu otwartego. Zakres roboczy MPPT i pozostałe wymagania projektu wymagają osobnej kontroli.")

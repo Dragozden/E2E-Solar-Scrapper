@@ -5,6 +5,8 @@ sources:
     description: Raw solar panel scraping and technical enrichment data
     schema: bronze
     tables:
+      - name: inverter_scrape_raw
+      - name: inverter_scrape_runs
       - name: panel_scrape_raw
         description: Raw historical panel offers
       - name: scrape_runs

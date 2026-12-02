@@ -6,6 +6,7 @@ import psycopg
 import streamlit as st
 from psycopg.rows import dict_row
 from dashboard.db import connection_config
+from dashboard.pv_project import project_inputs
 
 st.set_page_config(page_title="Projektant PV", layout="wide")
 st.title("Projektant PV")
@@ -25,8 +26,19 @@ try:
         st.stop()
     panel_labels = {p["source_url"]:p["title"] for p in panels}
     inverter_labels = {i["product_id"]:i["title"] for i in inverters}
-    panel = st.selectbox("Panel", list(panel_labels), format_func=panel_labels.get)
-    inverter = st.selectbox("Falownik", list(inverter_labels), format_func=inverter_labels.get)
+    for key, default in {"pv_module_count": 20, "pv_cold_c": -15.0, "pv_extra_cost": 0.0}.items():
+        st.session_state.setdefault(key, default)
+    uploaded = st.file_uploader("Wczytaj zapisaną konfigurację projektu", type=["json"])
+    if uploaded is not None and st.button("Zastosuj konfigurację z pliku"):
+        try:
+            restored = project_inputs(uploaded.getvalue(), panel_labels, inverter_labels)
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.session_state.update(restored)
+            st.success("Wczytano założenia. Ceny i kontrole przeliczono według bieżącego katalogu.")
+    panel = st.selectbox("Panel", list(panel_labels), format_func=panel_labels.get, key="pv_panel")
+    inverter = st.selectbox("Falownik", list(inverter_labels), format_func=inverter_labels.get, key="pv_inverter")
     with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
         row = conn.execute("select * from gold.pv_single_string_current_screen where panel_url=%s and inverter_id=%s",
                            (panel, inverter)).fetchone()
@@ -63,7 +75,7 @@ voltage_check = {"status": "review"}
 power_check = {"status": "review"}
 
 st.subheader("Koszt urządzeń")
-module_count = st.number_input("Liczba modułów w instalacji", min_value=1, max_value=10000, value=20)
+module_count = st.number_input("Liczba modułów w instalacji", min_value=1, max_value=10000, key="pv_module_count")
 st.caption("Wycena obejmuje moduły i jeden falownik. Montaż, konstrukcja i pozostałe wyposażenie wymagają osobnej wyceny.")
 try:
     with psycopg.connect(**connection_config(), row_factory=dict_row) as conn:
@@ -91,7 +103,7 @@ else:
     st.write(f"Obserwacja ceny panelu: {costs['panel_observed_at']}.")
     st.write(f"Obserwacja ceny falownika: {costs['inverter_observed_at']}.")
 
-    extra_cost = st.number_input("Pozostałe koszty instalacji [zł]", min_value=0.0, value=0.0)
+    extra_cost = st.number_input("Pozostałe koszty instalacji [zł]", min_value=0.0, key="pv_extra_cost")
     st.caption("Wpisz wycenę montażu, konstrukcji, okablowania i pozostałego wyposażenia.")
     total_investment = float(panel_cost + costs["inverter_price"]) + extra_cost
     st.metric("Łączna kwota inwestycji", f"{total_investment:,.2f} zł")
@@ -106,7 +118,7 @@ else:
         st.switch_page("pages/1_Opłacalność_PV.py")
 
 st.subheader("Napięcie obwodu otwartego na mrozie")
-cold_c = st.number_input("Minimalna temperatura ogniwa [°C]", min_value=-100.0, max_value=25.0, value=-15.0)
+cold_c = st.number_input("Minimalna temperatura ogniwa [°C]", min_value=-100.0, max_value=25.0, key="pv_cold_c")
 st.caption("Temperatura −15°C jest scenariuszem testowym. W projekcie wymagana jest temperatura dobrana dla lokalizacji.")
 voltage_fields = ("voc_v", "temp_coeff_voc_pct_c", "max_system_voltage_v", "max_pv_voltage_v")
 if costs is None or any(costs[k] is None for k in voltage_fields) or not costs["is_technical_comparable"]:

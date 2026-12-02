@@ -27,3 +27,7 @@ From the repository root, provide an existing complete PVGIS hourly JSON file an
     uv run --frozen python scripts/simulate_pv_year.py --weather WEATHER.json --output RESULT.json --array-kw 13 --inverter-kw 10 --gamma-pct-c=-0.26 --module-efficiency 0.241
 
 The output records weather and model hashes, monthly totals and scenario assumptions. Upload it on the economics page. The yield estimate and electrical string qualification are separate steps of the project workflow.
+
+## Transfer a saved PV configuration
+
+On the designer page, download the project JSON and retain it with your project files. After migration, upload it and select Apply configuration. The application restores equipment selection, module count, cold-cell temperature and extra costs, then recalculates prices and checks from the destination catalog. Stored results do not override current catalog data. Missing catalog equipment is reported before changing the form. This file complements the database backup; it does not contain weather or annual simulation reports.

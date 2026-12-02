@@ -6,7 +6,7 @@ The current workstation runs the application. A home server is the intended dest
 
 Run Compose from docker/. Published ports bind to 127.0.0.1. The dashboard is at http://127.0.0.1:8501. Its pages include panel analytics, inverter offers, a PV pair designer and a cash-flow calculator.
 
-The inverter technical catalog has eleven pilot variants. Complete string qualification still requires variant-specific hot Vmp evidence and all applicable manufacturer limits. Annual simulations use explicit weather and equipment assumptions.
+The inverter technical catalog has fourteen pilot variants. Complete string qualification still requires variant-specific hot Vmp evidence and all applicable manufacturer limits. Annual simulations use explicit weather and equipment assumptions.
 
 ## Prepare a migration
 

@@ -1,0 +1,75 @@
+{
+  "source_url": "https://www.fox-ess.com/Public/Uploads/uploadfile/files/20260129/ENTG3ManualV1.0.7.pdf",
+  "document_sha256": "9b3b8e7ed0499cc244f72e6a4a6e0822a1cb1b6e2d936df729a9ff334625f319",
+  "document_version": "V1.0.7",
+  "pdf_page": 8,
+  "printed_page": 6,
+  "section": "4.1 PV Input / AC Output",
+  "review_method": "Manufacturer table, distinct T15-G3/T17-G3/T20-G3/T25-G3 columns",
+  "shared_values": {
+    "max_pv_voltage_v": 1100,
+    "mppt_count": 2,
+    "raw_max_pv_input_current_a": "28/28",
+    "raw_max_isc_pv_current_a": "36.4/36.4",
+    "strings_per_tracker": "2+2",
+    "two_string_max_a": 28,
+    "max_isc_per_mppt_a": "36.4",
+    "single_string_max_a": null
+  },
+  "interpretation": "Operating current 28 A and short-circuit current 36.4 A are per tracker. No individual string input rating is inferred. Single-string assessment must remain review until that rating is independently documented.",
+  "limitations": [
+    "Pilot specification review only",
+    "Regional and hardware revision match requires confirmation",
+    "Regulatory approval is outside this evidence record"
+  ],
+  "variants": [
+    {
+      "product_id": "1267",
+      "offer_title": "Inwerter sieciowy FoxESS T15 G3",
+      "source_url": "https://sklepsoltech.pl/pl/p/Inwerter-sieciowy-FoxESS-T15-G3/1267",
+      "identity_sha256": "f38f482e3542c96858d08db6f91dcd9067249fa0c0e9937ed1c459e3395fbc32",
+      "manufacturer_model": "T15-G3",
+      "rated_ac_w": 15000,
+      "max_pv_input_w": 22500,
+      "max_input_per_mppt_w": 15000,
+      "full_load_min_v": 275,
+      "full_load_max_v": 850
+    },
+    {
+      "product_id": "1268",
+      "offer_title": "Inwerter sieciowy FoxESS T17 G3",
+      "source_url": "https://sklepsoltech.pl/pl/p/Inwerter-sieciowy-FoxESS-T17-G3/1268",
+      "identity_sha256": "c1e34d371fbe43729d2b1ef1591b8fb08df82344edf3c198fbd22c7b2661f01c",
+      "manufacturer_model": "T17-G3",
+      "rated_ac_w": 17000,
+      "max_pv_input_w": 25500,
+      "max_input_per_mppt_w": 17000,
+      "full_load_min_v": 315,
+      "full_load_max_v": 850
+    },
+    {
+      "product_id": "1605",
+      "offer_title": "Inwerter sieciowy FoxESS T20 G3",
+      "source_url": "https://sklepsoltech.pl/pl/p/Inwerter-sieciowy-FoxESS-T20-G3-/1605",
+      "identity_sha256": "a75dd87aa7cdcb45ad95523552e33a86f8eee56e15e341919d7561aa2aaab445",
+      "manufacturer_model": "T20-G3",
+      "rated_ac_w": 20000,
+      "max_pv_input_w": 30000,
+      "max_input_per_mppt_w": 20000,
+      "full_load_min_v": 370,
+      "full_load_max_v": 850
+    },
+    {
+      "product_id": "1607",
+      "offer_title": "Inwerter sieciowy FoxESS T25 G3",
+      "source_url": "https://sklepsoltech.pl/pl/p/Inwerter-sieciowy-FoxESS-T25-G3-/1607",
+      "identity_sha256": "d69dbedaeb4cd06d6acfa39671fa8664e96759c9740364f1c1d7fe8029db6de6",
+      "manufacturer_model": "T25-G3",
+      "rated_ac_w": 25000,
+      "max_pv_input_w": 37500,
+      "max_input_per_mppt_w": 25000,
+      "full_load_min_v": 460,
+      "full_load_max_v": 850
+    }
+  ]
+}

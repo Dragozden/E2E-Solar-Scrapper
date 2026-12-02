@@ -64,7 +64,8 @@ try:
             select p.price_pln as panel_price, p.scraped_at as panel_observed_at,
                    i.price_pln as inverter_price, i.collected_at as inverter_observed_at,
                    p.voc_v, p.temp_coeff_voc_pct_c, p.max_system_voltage_v,
-                   p.is_technical_comparable, i.max_pv_voltage_v
+                   p.is_technical_comparable, i.max_pv_voltage_v, p.technical_power_w,
+                   i.max_pv_input_w, i.max_input_per_mppt_w
             from gold.panel_technical_comparison p
             cross join gold.inverter_technical_catalog i
             where p.source_url=%s and i.product_id=%s
@@ -116,3 +117,20 @@ else:
     y.metric("Górna granica modułów według Voc", str(count))
     st.write(f"Limit napięcia dla tej pary: {ceiling} V.")
     st.caption("Wynik dotyczy napięcia obwodu otwartego. Zakres roboczy MPPT i pozostałe wymagania projektu wymagają osobnej kontroli.")
+
+st.subheader("Moc modułów i limit wejściowy")
+if costs is None or costs["technical_power_w"] is None or not costs["is_technical_comparable"]:
+    st.info("Do obliczenia mocy instalacji brakuje zakwalifikowanej mocy modułu.")
+else:
+    array_w = module_count * costs["technical_power_w"]
+    st.metric("Moc zainstalowana modułów STC", f"{array_w / 1000:.3f} kWp")
+    limit = costs["max_pv_input_w"]
+    if limit is None:
+        st.info("Maksymalna moc wejściowa PV falownika wymaga potwierdzenia w dokumentacji.")
+    elif array_w > limit:
+        st.error(f"Moc modułów {array_w:,.0f} W przekracza limit wejściowy PV {limit:,.0f} W.")
+    else:
+        st.write(f"Moc modułów mieści się w limicie wejściowym PV {limit:,.0f} W.")
+    if costs["max_input_per_mppt_w"] is not None:
+        st.write(f"Limit mocy jednego MPPT: {costs['max_input_per_mppt_w']:,.0f} W.")
+    st.caption("Ta kontrola dotyczy mocy znamionowej STC. Rozdział mocy na trackery i kwalifikacja elektryczna wymagają pozostałych danych projektu.")

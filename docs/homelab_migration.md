@@ -35,3 +35,7 @@ On the designer page, download the project JSON and retain it with your project 
 ## Simulate the saved equipment selection
 
 Use `uv run --frozen python scripts/simulate_pv_year.py --project PROJECT.json --weather WEATHER.json --output RESULT.json`. Project mode reads qualified module power, Pmax temperature coefficient, module efficiency and inverter AC rating from the current Gold catalog. It rejects missing equipment, changed titles and manual equipment overrides. Inverter conversion efficiency and loss/thermal assumptions remain explicit scenario defaults or CLI inputs. The report records equipment identifiers, module count and the project file SHA-256. The economics page compares equipment identifiers and module count when a designer configuration is present; older unlinked reports require a manual consistency check. Annual energy simulation does not establish electrical string qualification.
+
+## Technical coverage domains
+
+`gold.inverter_domain_quality` records seven domains per offer: identity, AC output, DC input, MPPT, battery, commercial data and provenance. `fields_present` means the listed checks have populated usable fields; it does not mean installation approval. Missing regional/hardware revision, equipment condition and unmodeled battery parameters remain explicit. The pilot has AC phase and per-tracker string counts for the eight reviewed FoxESS models; per-string current is still unknown for the four larger two-input models. Source tables and interpreted values are recorded in the FoxESS evidence files in docs/.

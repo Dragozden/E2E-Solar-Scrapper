@@ -13,7 +13,9 @@
     "raw_max_isc_pv_current_a": "18.2/18.2",
     "strings_per_tracker": "1+1",
     "single_string_max_a": 14,
-    "max_isc_per_mppt_a": "18.2"
+    "max_isc_per_mppt_a": "18.2",
+    "ac_phases": 3,
+    "strings_per_mppt": 1
   },
   "interpretation": "Paired currents correspond to two trackers, each with one string input for these variants. Scalar per-tracker limits use the repeated value.",
   "limitations": [
@@ -58,5 +60,11 @@
       "full_load_min_v": 230,
       "full_load_max_v": 850
     }
-  ]
+  ],
+  "ac_phase_evidence": {
+    "pdf_page": 9,
+    "printed_page": 7,
+    "row": "Nominal voltage [V]",
+    "raw": "3L/N/PE, 220/380, 230/400, 240/415"
+  }
 }

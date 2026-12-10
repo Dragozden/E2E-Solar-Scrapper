@@ -14,7 +14,9 @@
     "strings_per_tracker": "2+2",
     "two_string_max_a": 28,
     "max_isc_per_mppt_a": "36.4",
-    "single_string_max_a": null
+    "single_string_max_a": null,
+    "ac_phases": 3,
+    "strings_per_mppt": 2
   },
   "interpretation": "Operating current 28 A and short-circuit current 36.4 A are per tracker. No individual string input rating is inferred. Single-string assessment must remain review until that rating is independently documented.",
   "limitations": [
@@ -71,5 +73,11 @@
       "full_load_min_v": 460,
       "full_load_max_v": 850
     }
-  ]
+  ],
+  "ac_phase_evidence": {
+    "pdf_page": 9,
+    "printed_page": 7,
+    "row": "Nominal voltage [V]",
+    "raw": "3L/N/PE, 220/380, 230/400, 240/415"
+  }
 }

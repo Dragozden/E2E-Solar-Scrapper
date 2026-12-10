@@ -12,7 +12,9 @@ select offers.product_id, offers.run_id, offers.collected_at, offers.full_catalo
        case when offers.currency = 'PLN' and not offers.price_conflict
                  and offers.price_text ~ '^[0-9]{1,10}([.][0-9]{1,2})?$'
             then nullif(offers.price_text::numeric, 0) end as price_pln,
-       specs.max_pv_input_w, specs.max_input_per_mppt_w, specs.ac_phases, specs.strings_per_mppt
+       specs.max_pv_input_w, specs.max_input_per_mppt_w, specs.ac_phases, specs.strings_per_mppt,
+       specs.battery_supported, specs.battery_min_v, specs.battery_max_v, specs.battery_max_a,
+       specs.battery_models, specs.battery_spec_url
 from {{ ref('stg_inverter_offers') }} as offers
 left join {{ ref('inverter_pilot_specs') }} as specs
   on specs.product_id::text = offers.product_id

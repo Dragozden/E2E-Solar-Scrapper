@@ -25,7 +25,16 @@ with domains as (
             case when g.single_string_max_a is null or g.single_string_max_a <= 0 then 'single_string_max_a' end,
             case when g.max_isc_per_mppt_a is null or g.max_isc_per_mppt_a <= 0 then 'max_isc_per_mppt_a' end
         ], null), 5),
-        ('battery', array['battery_support', 'battery_voltage_range']::text[], 2),
+        ('battery', array_remove(array[
+            case when g.battery_supported is null then 'battery_support' end,
+            case when g.battery_supported is null or (g.battery_supported is true and
+                 (g.battery_min_v is null or g.battery_max_v is null or g.battery_min_v <= 0 or g.battery_max_v <= g.battery_min_v)) then 'battery_voltage_range' end,
+            case when g.battery_supported is null or (g.battery_supported is true and
+                 (g.battery_max_a is null or g.battery_max_a <= 0)) then 'battery_max_a' end,
+            case when g.battery_supported is null or (g.battery_supported is true and
+                 nullif(trim(g.battery_models), '') is null) then 'battery_models' end,
+            case when nullif(trim(g.battery_spec_url), '') is null then 'battery_spec_url' end
+        ], null), 5),
         ('commercial', array_remove(array[
             case when g.price_pln is null then 'price_pln' end,
             case when g.availability_hint not in ('AVAILABLE','UNAVAILABLE') or g.availability_hint is null then 'confirmed_availability' end,

@@ -1,0 +1,52 @@
+{
+  "source_url": "https://solar.huawei.com/pl/products/sun2000-5-12k-map0/specs/",
+  "reviewed_on": "2026-12-10",
+  "scope": "SUN2000-5/6/8/10/12K-MAP0; Polish manufacturer specification page",
+  "sections": [
+    "Wejście (DC baterii)",
+    "Wejście (PV)",
+    "Wyjście (On-Grid)"
+  ],
+  "values": {
+    "battery_supported": true,
+    "battery_min_v": 600,
+    "battery_max_v": 980,
+    "battery_max_a": 20,
+    "battery_models": "LUNA2000-5/10/15-S0 / LUNA2000-7/14/21-S1",
+    "ac_phases": 3,
+    "strings_per_mppt": 1
+  },
+  "raw_phase_value": "Trójfazowe",
+  "catalog_bindings": [
+    {
+      "product_id": "3200",
+      "manufacturer_model": "SUN2000-5K-MAP0",
+      "identity_sha256": "029b4baeacf04cdc270df915048426cba0f0429761bef75b358df9287b84e3a8"
+    },
+    {
+      "product_id": "3201",
+      "manufacturer_model": "SUN2000-6K-MAP0",
+      "identity_sha256": "a2cfa8df2d1f4e01fd2d9471b3bfe96eede594e5e6563e52d5dd8b1ac99ac850"
+    },
+    {
+      "product_id": "3202",
+      "manufacturer_model": "SUN2000-8K-MAP0",
+      "identity_sha256": "01fd05b82c93582bfc741ea0c0a9e81c6d36204f932ff8c81bafe27ddcce9e28"
+    },
+    {
+      "product_id": "3203",
+      "manufacturer_model": "SUN2000-10K-MAP0",
+      "identity_sha256": "59e2577f265fc3320af089db11e90c0cb538c39a87ed1711cd858458963f35db"
+    },
+    {
+      "product_id": "3204",
+      "manufacturer_model": "SUN2000-12K-MAP0",
+      "identity_sha256": "1435c5b448ea9e7ad123919610bd9ba19aba4022cedd2fd26514af7b2e1d2cef"
+    }
+  ],
+  "limitations": [
+    "Values describe manufacturer-listed capabilities; no battery selection or storage energy simulation is performed.",
+    "Compatibility remains conditional on listed battery model, configuration, firmware and regional/hardware revision.",
+    "Recommended PV power is not used as a hard input power limit."
+  ]
+}

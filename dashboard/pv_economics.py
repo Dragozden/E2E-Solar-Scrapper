@@ -63,3 +63,21 @@ def annual_yield_from_report(report):
     if type(annual) not in (int, float) or not isfinite(annual) or annual < 0 or abs(sum(row["ac_kwh"] for row in monthly) - annual) > 0.001:
         raise ValueError("Annual energy differs from monthly total")
     return annual
+
+
+
+def yield_report_project_match(report, context):
+    """Compare equipment identifiers and module count; this does not authenticate a report."""
+    binding = report.get("project_context")
+    if binding is None:
+        return "unlinked"
+    if not isinstance(binding, dict):
+        return "mismatch"
+    count = binding.get("module_count")
+    if type(count) is not int or count < 1:
+        return "mismatch"
+    return "matched" if (
+        binding.get("panel_url") == context.get("panel_url")
+        and str(binding.get("inverter_id")) == str(context.get("inverter_id"))
+        and count == context.get("module_count")
+    ) else "mismatch"

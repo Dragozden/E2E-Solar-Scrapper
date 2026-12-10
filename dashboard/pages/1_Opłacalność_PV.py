@@ -3,7 +3,7 @@ import json
 import pandas as pd
 import streamlit as st
 
-from dashboard.pv_economics import annual_yield_from_report, project_cash_flows
+from dashboard.pv_economics import annual_yield_from_report, project_cash_flows, yield_report_project_match
 
 st.set_page_config(page_title="Opłacalność PV", layout="wide")
 st.title("Opłacalność instalacji PV")
@@ -15,16 +15,28 @@ if context:
     st.caption(f"Przekazana wycena: {context['investment_pln']:,.2f} zł, w tym pozostałe koszty {context['extra_cost_pln']:,.2f} zł.")
     st.info("Wprowadź produkcję AC lub wczytaj raport symulacji dla wybranej konfiguracji. Domyślna produkcja dotyczy referencyjnej instalacji 10 kWp w Warszawie.")
 
+st.session_state.setdefault("production_kwh", 11339.298)
+st.session_state.setdefault("investment_pln", 40000.0)
 uploaded = st.file_uploader("Raport rocznej symulacji uzysku", type=["json"])
 if uploaded is not None:
     try:
         payload = uploaded.getvalue()
         if len(payload) > 2 * 1024 * 1024:
             raise ValueError("Report exceeds 2 MiB")
-        production_from_report = annual_yield_from_report(json.loads(payload))
+        report = json.loads(payload)
+        production_from_report = annual_yield_from_report(report)
     except (ValueError, KeyError, TypeError, IndexError, OverflowError, UnicodeError):
         st.error("Raport wymaga 12 kompletnych miesięcy i zgodnej rocznej sumy energii AC.")
         st.stop()
+    if context:
+        match = yield_report_project_match(report, context)
+        if match == "mismatch":
+            st.error("Raport dotyczy innych urządzeń lub innej liczby modułów niż przekazana konfiguracja.")
+            st.stop()
+        if match == "unlinked":
+            st.warning("Raport nie zawiera powiązania z urządzeniami. Zgodność z konfiguracją wymaga ręcznego sprawdzenia.")
+        else:
+            st.caption("Urządzenia i liczba modułów w raporcie odpowiadają przekazanej konfiguracji.")
     if st.session_state.get("yield_report_bytes") != payload:
         st.session_state["production_kwh"] = float(production_from_report)
         st.session_state["yield_report_bytes"] = payload
@@ -32,14 +44,14 @@ if uploaded is not None:
 
 left, right = st.columns(2)
 with left:
-    production = st.number_input("Roczna produkcja AC [kWh]", min_value=0.0, value=11339.298, format="%.3f", key="production_kwh")
+    production = st.number_input("Roczna produkcja AC [kWh]", min_value=0.0, format="%.3f", key="production_kwh")
     self_use = st.slider("Autokonsumpcja [%]", 0, 100, 40)
     avoided = st.number_input("Wartość unikniętego zakupu [zł/kWh]", min_value=0.0, value=1.0)
     export = st.number_input("Cena eksportu [zł/kWh]", value=0.30)
 with right:
     if "pending_investment_pln" in st.session_state:
         st.session_state["investment_pln"] = st.session_state.pop("pending_investment_pln")
-    investment = st.number_input("Koszt instalacji [zł]", min_value=0.01, value=40000.0, key="investment_pln")
+    investment = st.number_input("Koszt instalacji [zł]", min_value=0.01, key="investment_pln")
     upkeep = st.number_input("Roczne koszty utrzymania [zł]", min_value=0.0, value=400.0)
     years = st.number_input("Okres analizy [lata]", 1, 100, 20)
     discount = st.number_input("Realna stopa dyskontowa [%]", min_value=0.0, value=5.0)

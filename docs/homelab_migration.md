@@ -31,3 +31,7 @@ The output records weather and model hashes, monthly totals and scenario assumpt
 ## Transfer a saved PV configuration
 
 On the designer page, download the project JSON and retain it with your project files. After migration, upload it and select Apply configuration. The application restores equipment selection, module count, cold-cell temperature and extra costs, then recalculates prices and checks from the destination catalog. Stored results do not override current catalog data. Missing catalog equipment is reported before changing the form. This file complements the database backup; it does not contain weather or annual simulation reports.
+
+## Simulate the saved equipment selection
+
+Use `uv run --frozen python scripts/simulate_pv_year.py --project PROJECT.json --weather WEATHER.json --output RESULT.json`. Project mode reads qualified module power, Pmax temperature coefficient, module efficiency and inverter AC rating from the current Gold catalog. It rejects missing equipment, changed titles and manual equipment overrides. Inverter conversion efficiency and loss/thermal assumptions remain explicit scenario defaults or CLI inputs. The report records equipment identifiers, module count and the project file SHA-256. The economics page compares equipment identifiers and module count when a designer configuration is present; older unlinked reports require a manual consistency check. Annual energy simulation does not establish electrical string qualification.
